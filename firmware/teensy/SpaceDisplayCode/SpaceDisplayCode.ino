@@ -24,8 +24,9 @@
     percentage of time the outputs are ON (0..100). 0 and 100 are steady levels.
     The pin floats from reset until setup() runs, so the buffer input needs a
     pull-up (about 10k to 3.3 V) to keep the display blank until then.
-    Saved in EEPROM SAVE_DELAY_MS after the last change, except 0 (display
-    off): power-up restores the last non-zero brightness. Default 100.
+    Saved in EEPROM SAVE_DELAY_MS after the last change, or at once when the
+    display is turned off. 0 (off) itself is not saved: power-up restores the
+    last non-zero brightness. Default 100.
 
   Startup
     All digits count 0000 -> 1111 -> ... -> 9999, then show the stored counts.
@@ -92,7 +93,7 @@
 
 // ---------------- Version ----------------
 
-const char FW_VERSION[] = "0.4.1";
+const char FW_VERSION[] = "0.4.2";
 
 // COMMIT refuses images without this exact string.
 __attribute__((used)) const char FW_MARKER[] = "SPACEDISPLAY-TEENSYMM-FW1";
@@ -332,6 +333,7 @@ void saveBrightness() {
 
 void setBrightness(int percent) {
   if (percent == brightness) return;
+  if (percent == 0 && brightDirty) saveBrightness();   // "off" isn't saved, so keep this one now
   brightness = percent;
   applyBrightness();
   brightDirty      = true;

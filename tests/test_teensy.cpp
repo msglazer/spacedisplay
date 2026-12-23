@@ -86,6 +86,10 @@ void testSaving() {
   restart();
   check("counts survive a restart", ask("GET"), "COUNTS 0 0 42 0\n");
   check("brightness survives a restart", ask("BRIGHT"), "BRIGHT 30\n");
+  ask("BRIGHT 60"); ask("BRIGHT 0");
+  run(1100);
+  restart();
+  check("brightness survives a quick off", ask("BRIGHT"), "BRIGHT 60\n");
 }
 
 void testCommands() {
