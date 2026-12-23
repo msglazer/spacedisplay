@@ -21,6 +21,8 @@ Read when relevant:
 
 - Build with `arduino-cli compile --profile teensy|esp32 <sketch folder>`. Versions are pinned in each
   `sketch.yaml`; change them there. A sketch folder must have the same name as its `.ino`.
+- Run `make -C tests` (Linux) after a change to either sketch; new count or serial behaviour gets a test.
+  See "Software tests" in `docs/setup.md`.
 - Passwords go in `secrets.h` (ignored by git). Never print or commit them. When adding one, add a
   placeholder to `secrets.example.h`.
 - A change to the serial link touches both sketches, their headers and `docs/serial-protocol.md`;

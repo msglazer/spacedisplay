@@ -1,0 +1,32 @@
+# Runs both sketches as PC programs and checks counts, resets and the messages
+# between the boards. It does not test the hardware.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Software tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the 32-bit compiler
+        run: sudo apt-get update -q && sudo apt-get install -yq g++-multilib
+
+      - name: Build and test
+        run: make -C tests
