@@ -6,6 +6,8 @@ $here   = Split-Path -Parent $MyInvocation.MyCommand.Path
 $log    = Join-Path $here "teensy_build_log.txt"
 $sketch = Join-Path (Split-Path -Parent $here) "firmware\teensy\SpaceDisplayCode"
 $prof   = "teensy"   # sketch.yaml: board and pinned core version
+$fqbn   = "teensy:avr:teensyMM"
+$out    = Join-Path $env:TEMP "spacedisplay_teensy_build"
 
 Start-Transcript -Path $log -Force | Out-Null
 Write-Host "=== $(Get-Date -Format s)  Teensy build + upload"
@@ -44,12 +46,16 @@ try {
 Write-Host "`n=== Compile (profile $prof)"
 if ($port) {
     Write-Host "Teensy port: $port  (compile + upload)"
-    arduino-cli compile --profile $prof --upload -p $port --warnings default "$sketch"
 } else {
     Write-Host "No Teensy port found - compiling only"
-    arduino-cli compile --profile $prof --warnings default "$sketch"
 }
+arduino-cli compile --profile $prof --warnings default --output-dir "$out" "$sketch"
 $code = $LASTEXITCODE
+if ($code -eq 0 -and $port) {
+    # Uses the installed teensy core: the profile lacks Teensy's port detection.
+    arduino-cli upload --fqbn $fqbn -p $port --input-dir "$out" "$sketch"
+    $code = $LASTEXITCODE
+}
 
 if ($code -ne 0)      { Write-Host "`nRESULT: FAIL (exit code $code)" }
 elseif ($port)        { Write-Host "`nRESULT: OK - compiled and uploaded to $port" }

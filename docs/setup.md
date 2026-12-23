@@ -8,7 +8,15 @@
    set `OTA_PASSWORD`. If the ESP32 is already running, use the password it has now, because Wi-Fi
    updates ask for it. Never commit `secrets.h`.
 
-You don't need to install board packages or libraries. Each sketch has a `sketch.yaml` with the
+3. To upload to the Teensy over USB, install its board package (skip this if you already use
+   Teensy in Arduino IDE 2). arduino-cli needs it to find the board:
+
+   ```
+   arduino-cli core update-index --additional-urls https://www.pjrc.com/teensy/package_teensy_index.json
+   arduino-cli core install teensy:avr@1.62.0 --additional-urls https://www.pjrc.com/teensy/package_teensy_index.json
+   ```
+
+Compiling needs no board packages or libraries installed. Each sketch has a `sketch.yaml` with the
 exact versions, and `--profile` downloads them the first time.
 
 | Sketch | Profile | Board package | Libraries |
@@ -23,7 +31,8 @@ Run the commands below from the repo folder. `arduino-cli board list` shows the 
 Over USB:
 
 ```
-arduino-cli compile --profile teensy --upload -p <port> firmware/teensy/SpaceDisplayCode
+arduino-cli compile --profile teensy --output-dir build/teensy firmware/teensy/SpaceDisplayCode
+arduino-cli upload --fqbn teensy:avr:teensyMM -p <port> --input-dir build/teensy firmware/teensy/SpaceDisplayCode
 ```
 
 On Windows, double-clicking `tools/teensy_build_upload.bat` does the same and finds the port.
