@@ -1,23 +1,60 @@
 # Setup: build and upload
 
-## Once per computer
+## First build on a new machine
 
-1. Install [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/) (1.6.0 is the
-   version used so far) and Git, then clone the repo.
-2. Copy `firmware/esp32/SpaceDisplay_ESP32/secrets.example.h` to `secrets.h` in the same folder and
-   set `OTA_PASSWORD`. If the ESP32 is already running, use the password it has now, because Wi-Fi
-   updates ask for it. Never commit `secrets.h`.
+Windows, in PowerShell. The builds are checked on GitHub (Linux), but these steps have not yet been
+run start to finish on a clean Windows PC. Correct them here if something differs.
 
-3. To upload to the Teensy over USB, install its board package (skip this if you already use
-   Teensy in Arduino IDE 2). arduino-cli needs it to find the board:
+1. Install Git and [arduino-cli](https://docs.arduino.cc/arduino-cli/installation) (1.6.0 is the
+   version used so far), then open a new PowerShell window. `arduino-cli version` should answer.
+
+   ```
+   winget install --id Git.Git --exact
+   winget install --id ArduinoSA.CLI --exact --version 1.6.0
+   ```
+
+2. Clone the repo. Run everything below from this folder.
+
+   ```
+   git clone https://github.com/msglazer/spacedisplay.git
+   cd spacedisplay
+   ```
+
+3. Create `secrets.h` and set `OTA_PASSWORD` in it. If the ESP32 is already running, use the
+   password it has now, because Wi-Fi updates ask for it. Never commit `secrets.h`.
+
+   ```
+   copy firmware\esp32\SpaceDisplay_ESP32\secrets.example.h firmware\esp32\SpaceDisplay_ESP32\secrets.h
+   notepad firmware\esp32\SpaceDisplay_ESP32\secrets.h
+   ```
+
+4. Install the Teensy board package (skip this if you already use Teensy in Arduino IDE 2).
+   Compiling doesn't need it, but arduino-cli needs it to find the board for a USB upload:
 
    ```
    arduino-cli core update-index --additional-urls https://www.pjrc.com/teensy/package_teensy_index.json
    arduino-cli core install teensy:avr@1.62.0 --additional-urls https://www.pjrc.com/teensy/package_teensy_index.json
    ```
 
-Compiling needs no board packages or libraries installed. Each sketch has a `sketch.yaml` with the
-exact versions, and `--profile` downloads them the first time.
+5. Compile both sketches. The first ESP32 build downloads over 2 GB of tools and is slow (see below).
+
+   ```
+   arduino-cli compile --profile teensy firmware/teensy/SpaceDisplayCode
+   arduino-cli compile --profile esp32 firmware/esp32/SpaceDisplay_ESP32
+   ```
+
+6. Connect each board's USB port and run `arduino-cli board list`. The ESP32 is a "Silicon Labs
+   CP210x" COM port in Device Manager; if it has no COM port, install the
+   [CP210x driver](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers?tab=downloads).
+   The Teensy needs no driver to be programmed.
+7. Upload with the USB commands under [Teensy](#teensy) and [ESP32](#esp32), then join the ESP32 to
+   Wi-Fi ("First start" below).
+8. Check it: the digits count 0 to 9 at power-up, the buttons change the counts, and the
+   [control page](#control-page) shows the Teensy online.
+
+## Versions
+
+Each sketch has a `sketch.yaml` with the exact versions, and `--profile` downloads them the first time.
 
 | Sketch | Profile | Board package | Libraries |
 |---|---|---|---|
@@ -43,7 +80,8 @@ Over Wi-Fi, through an ESP32 that is already set up (Windows; asks for `OTA_PASS
 powershell -ExecutionPolicy Bypass -File tools\teensy_update_wifi.ps1 -EspHost 192.168.1.21
 ```
 
-If an update goes wrong, upload over USB and press the Teensy's program button.
+If a USB upload can't find the Teensy, or an update goes wrong, press the Teensy's program button and
+upload over USB again.
 
 ## ESP32
 

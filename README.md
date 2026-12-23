@@ -32,4 +32,6 @@ Two MicroMod processors share the work:
    ```
 
 The board and library versions are fixed in each sketch's `sketch.yaml`, and arduino-cli downloads
-them on the first build. [docs/setup.md](docs/setup.md) covers uploading and Wi-Fi setup.
+them on the first build. For a new computer, follow
+[First build on a new machine](docs/setup.md#first-build-on-a-new-machine), through to uploading and
+Wi-Fi setup.
