@@ -68,23 +68,12 @@ placeholder password from `secrets.example.h`, so don't flash a build made there
 version is set in the workflow file. The check can't tell whether the buttons, displays or Wi-Fi
 work; test those on the board.
 
-## Software tests
+## Quick logic checks
 
-The tests in `tests/` run both sketches, unchanged, as PC programs with a simulated clock and check
-the counts, limits, resets, saving and the messages between the boards. GitHub runs them on every
-pull request and every push to `main` (`.github/workflows/test.yml`). To run them on Ubuntu, or in
-WSL on Windows:
-
-```
-sudo apt install make curl g++-multilib
-make -C tests
-```
-
-- They cover the software only: not the display wiring, dimming, Wi-Fi or firmware updates.
-- A test marked `expectedFailure` is a known fault. It shows as "expected failures" and turns into
-  an error once the fault is fixed; remove the marker then.
-- `tests/host/` has the stand-ins for the Arduino functions. If a sketch starts using a new one, add
-  it there.
+`make -C tests` (Linux or WSL, needs only `g++` and `make`) runs the Teensy sketch's logic on a PC:
+buttons, limits, digits, resets, saving and serial commands. GitHub runs it on every pull request.
+If the sketch starts using a new Arduino function and this stops compiling, add a one-line stand-in
+to `tests/Arduino.h`.
 
 ## Control page
 
