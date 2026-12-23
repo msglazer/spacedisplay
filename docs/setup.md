@@ -54,8 +54,7 @@ run start to finish on a clean Windows PC. Correct them here if something differ
 
 ## Versions
 
-Each sketch has a `sketch.yaml` with the
-exact versions, and `--profile` downloads them the first time.
+Each sketch has a `sketch.yaml` with the exact versions, and `--profile` downloads them the first time.
 
 | Sketch | Profile | Board package | Libraries |
 |---|---|---|---|
