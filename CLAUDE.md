@@ -1,0 +1,32 @@
+# SpaceDisplay project
+
+Custom PCB with two MicroMod processors:
+- **Teensy MicroMod** (`firmware/teensy/SpaceDisplayCode/`): owns everything. 8 buttons, 16 TPIC6B595
+  shift registers driving 16 seven-segment digits, counts saved in EEPROM.
+- **SparkFun MicroMod ESP32** (`firmware/esp32/SpaceDisplay_ESP32/`): Wi-Fi bridge only. HTTP/JSON API,
+  relays requests to the Teensy over UART. Teensy must work with the ESP32 absent.
+- **Control page** (`web/index.html`): one self-contained file using the ESP32's API.
+
+The user is an engineer. Each sketch's header comment documents its behaviour in detail;
+read those first.
+
+Read when relevant:
+- `docs/setup.md`: build, upload, first-time Wi-Fi setup
+- `docs/serial-protocol.md`: commands between the boards
+- `docs/api.md`: HTTP API, Wi-Fi behaviour, Teensy update over Wi-Fi, control page
+- `docs/hardware-log.md`: what was tested on hardware, known issues, network notes
+- `hardware/pin-map.md`: pins, display chain, brightness
+
+## Rules
+
+- Build with `arduino-cli compile --profile teensy|esp32 <sketch folder>`. Versions are pinned in each
+  `sketch.yaml`; change them there. A sketch folder must have the same name as its `.ino`.
+- Passwords go in `secrets.h` (ignored by git). Never print or commit them. When adding one, add a
+  placeholder to `secrets.example.h`.
+- A change to the serial link touches both sketches, their headers and `docs/serial-protocol.md`;
+  an API change also touches `web/index.html` and `docs/api.md`.
+- Bump `FW_VERSION` (Teensy) or `FIRMWARE_VERSION` (ESP32) for each release.
+- Every Teensy version must keep the updater code and the marker `SPACEDISPLAY-TEENSYMM-FW1`, or
+  Wi-Fi updates stop working.
+- Close Arduino IDE 2 before editing a sketch it has open: its auto-save overwrites outside edits.
+- Full ESP32 builds took 13-23 min on the laptop. Run them in the background.

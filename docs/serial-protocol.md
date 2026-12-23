@@ -1,0 +1,26 @@
+# Teensy ↔ ESP32 serial link
+
+The firmware update messages (`FW ...`) and `VERSION` are described in the header of `SpaceDisplayCode.ino`.
+
+UART1 on both, 115200 8N1, crossed on the PCB.
+- Teensy: `Serial1`, pins 0 (RX1, pad 19) / 1 (TX1, pad 17).
+- ESP32: `Serial1.begin(115200, SERIAL_8N1, 16, 17)` — GPIO16 = RX1 (pad 19), GPIO17 = TX1 (pad 17).
+
+Text lines ending `\n`, groups 1–4:
+
+| ESP32 → Teensy | Teensy reply |
+|---|---|
+| `PING` | `PONG` |
+| `GET` | `COUNTS c1 c2 c3 c4` |
+| `SET <g> <v>` / `INC <g>` / `DEC <g>` / `RESET <g>` | `COUNTS ...` |
+| `UPTIME` | `UPTIME <seconds>` (Teensy 0.3.0+) |
+| `BRIGHT` / `BRIGHT <0-100>` | `BRIGHT <percent>` (Teensy 0.4.0+) |
+| invalid | `ERR <reason>` |
+
+Every command gets exactly one reply. The Teensy also sends `READY` at boot and an
+unsolicited `COUNTS ...` whenever a count changes for any reason, and `UPTIME ...` once a minute.
+
+Uptime (Teensy 0.3.0, ESP32 0.4.0): `/api/status` has `uptime_s` (ESP32) and `teensy.uptime_s` +
+`teensy.uptime_age_s` (last value the Teensy reported; null if none). Both are counted in 64 bits,
+since `millis()` wraps after 49.7 days. The control page shows each board's software version and
+uptime (whole minutes) under the connection status.

@@ -1,0 +1,9 @@
+# Board and exact core version, used by arduino-cli.
+profiles:
+  teensy:
+    fqbn: teensy:avr:teensyMM
+    platforms:
+      - platform: teensy:avr (1.62.0)
+        platform_index_url: https://www.pjrc.com/teensy/package_teensy_index.json
+
+default_profile: teensy

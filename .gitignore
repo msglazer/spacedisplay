@@ -1,0 +1,16 @@
+# Passwords
+secrets.h
+
+# Build output
+build/
+*.hex
+*.bin
+*.elf
+*.map
+tools/teensy_build_log.txt
+
+# Editor and OS files
+*.bak
+.vscode/
+.DS_Store
+Thumbs.db
