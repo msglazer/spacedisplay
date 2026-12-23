@@ -21,6 +21,8 @@ Read when relevant:
 
 - Build with `arduino-cli compile --profile teensy|esp32 <sketch folder>`. Versions are pinned in each
   `sketch.yaml`; change them there. A sketch folder must have the same name as its `.ino`.
+- Run `make -C tests` after changing the Teensy sketch. Keep it small: a few quick logic checks, no
+  hardware simulation. This is a hobby project, and trying things on the board is fine.
 - Passwords go in `secrets.h` (ignored by git). Never print or commit them. When adding one, add a
   placeholder to `secrets.example.h`.
 - A change to the serial link touches both sketches, their headers and `docs/serial-protocol.md`;

@@ -68,6 +68,13 @@ placeholder password from `secrets.example.h`, so don't flash a build made there
 version is set in the workflow file. The check can't tell whether the buttons, displays or Wi-Fi
 work; test those on the board.
 
+## Quick logic checks
+
+`make -C tests` (Linux or WSL, needs only `g++` and `make`) runs the Teensy sketch's logic on a PC:
+buttons, limits, digits, resets, saving and serial commands. GitHub runs it on every pull request.
+If the sketch starts using a new Arduino function and this stops compiling, add a one-line stand-in
+to `tests/Arduino.h`.
+
 ## Control page
 
 Open `web/index.html` in a browser and enter the ESP32's address.
