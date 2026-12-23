@@ -26,7 +26,12 @@ jobs:
           persist-credentials: false
 
       - name: Install the 32-bit compiler
-        run: sudo apt-get update -q && sudo apt-get install -yq g++-multilib
+        timeout-minutes: 4
+        run: |
+          # Give up on a stalled package server after 15 s and try again.
+          echo 'Acquire { Retries "3"; http::Timeout "15"; https::Timeout "15"; };' | sudo tee /etc/apt/apt.conf.d/99timeouts
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends g++-multilib
 
       - name: Build and test
         run: make -C tests
