@@ -27,7 +27,7 @@ Displays: 16 × TPIC6B595 daisy-chained, bit-banged (no hardware SPI).
   through a 5 V buffer (hardware change 2026-12-19). 25 kHz hardware PWM (0.4.1; 1 kHz whined audibly), percent = on-time, 0 and
   100 are steady levels. `DIM_HIGH_IS_OFF` = buffer doesn't invert (assumed). Pin 12 floats from
   reset until setup(): needs a ~10k pull-up to 3.3 V on the buffer input (not confirmed fitted).
-  Saved in its own EEPROM record (address 32, magic `SPB1`) 1 s after a change; 0 is not saved.
+  Saved in its own EEPROM record (address 32, magic `SPB1`) 1 s after a change, or at once when turned off; 0 is not saved.
 - IC 1 is first in the chain (nearest the Teensy). ICs 1–4 = group 1 (IC1 thousands …
   IC4 ones), ICs 5–8 = group 2, etc. Shift IC16's byte first, IC1's last, MSB first.
 - DRAIN0..6 = segments A..G, DRAIN7 = DP (unused). 1 = segment on (common anode, sinking).

@@ -17,7 +17,8 @@ Text lines ending `\n`, groups 1–4:
 | `BRIGHT` / `BRIGHT <0-100>` | `BRIGHT <percent>` (Teensy 0.4.0+) |
 | invalid | `ERR <reason>` |
 
-Every command gets exactly one reply. The Teensy also sends `READY` at boot and an
+Every command gets exactly one reply, in order. The ESP32 sends `PING` after each web command: once
+`PONG` arrives, the command's own reply has been received, not just an earlier `COUNTS` (ESP32 0.5.1+). The Teensy also sends `READY` at boot and an
 unsolicited `COUNTS ...` whenever a count changes for any reason, and `UPTIME ...` once a minute.
 
 Uptime (Teensy 0.3.0, ESP32 0.4.0): `/api/status` has `uptime_s` (ESP32) and `teensy.uptime_s` +

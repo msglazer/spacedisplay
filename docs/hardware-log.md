@@ -33,10 +33,10 @@ commands are as they were at the time.
 - **Known issue:** USB auto-reset into download mode is unreliable ("Wrong boot mode detected
   (0x13)"). Workaround: hold BOOT (GPIO0 low) while the upload connects. Cause not confirmed;
   suspects are the DTR -> GPIO0 path and a missing/small capacitor on EN.
-- **Known issue (found on a PC, 2026-12-23):** a web request within a few ms of the ESP32's 3 s
-  heartbeat can answer with the counts from before the change. The change itself is made.
-- **Known issue (found on a PC, 2026-12-23):** a brightness set less than 1 s before turning the
-  display off is not saved, so the older one returns after a power cycle.
+- Fixed in ESP32 0.5.1 (found and checked on a PC, not yet on the board): a web request within a few
+  ms of the 3 s heartbeat could answer with the counts from before the change.
+- Fixed in Teensy 0.4.2 (found and checked on a PC, not yet on the board): a brightness set less than
+  1 s before turning the display off was not saved, so the older one returned after a power cycle.
 - **Network (UniFi, audited 2026-12-17):** UCG Max gateway at 192.168.1.1 + U7 Lite AP. Both
   SSIDs are on the one flat LAN 192.168.1.0/24 ("A" = 2.4 GHz only, "B" = 5 GHz only). Client
   isolation, multicast filtering and IGMP snooping are all **off**, so they were not the cause.

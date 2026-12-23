@@ -108,7 +108,7 @@
 // ---------------- Configuration ----------------
 
 const char* FIRMWARE_NAME    = "SpaceDisplay_ESP32";
-const char* FIRMWARE_VERSION = "0.5.0";
+const char* FIRMWARE_VERSION = "0.5.1";
 
 const char* HOSTNAME         = "spacedisplay";        // -> spacedisplay.local
 const char* PORTAL_AP_NAME   = "SpaceDisplay-Setup";
@@ -161,6 +161,7 @@ bool          everHeardTeensy    = false;
 uint32_t countsSeq = 0;
 uint32_t brightSeq = 0;
 uint32_t errSeq    = 0;
+uint32_t pongSeq   = 0;
 String   lastErr;
 
 int brightness = -1;                  // percent, -1 = not reported (Teensy older than 0.4.0)
@@ -271,6 +272,8 @@ void handleTeensyLine(const String& line) {
       teensyUptimeMs   = millis();
       haveTeensyUptime = true;
     }
+  } else if (line == "PONG") {
+    pongSeq++;
   } else if (line == "READY") {
     Serial.println("Teensy booted");
     teensyReadySeq++;
@@ -280,7 +283,7 @@ void handleTeensyLine(const String& line) {
     TEENSY.print("GET\n");
     TEENSY.print("VERSION\n");
   }
-  // PONG and anything unknown only refresh lastTeensyLineMs.
+  // Anything unknown only refreshes lastTeensyLineMs.
 }
 
 void pollTeensy() {
@@ -302,21 +305,26 @@ void pollTeensy() {
   }
 }
 
-// Send one command line and wait for its COUNTS/ERR reply.
-// Returns true on COUNTS; false with errOut set on ERR or timeout.
+// Send one command line and wait for its reply.
+// A COUNTS line may belong to an earlier heartbeat GET or a button press, so a
+// PING follows the command: the Teensy answers in order, and once PONG arrives
+// the command's own reply has been handled too.
+// Returns true on the expected reply; false with errOut set on ERR or timeout.
 // replySeq: the counter of the expected reply (countsSeq or brightSeq).
 bool teensyCommand(const String& cmd, const uint32_t& replySeq, String& errOut) {
-  uint32_t seqBefore = replySeq, errBefore = errSeq;
+  uint32_t seqBefore = replySeq, errBefore = errSeq, pongBefore = pongSeq;
   Serial.print("ESP32 -> Teensy: ");
   Serial.println(cmd);
   TEENSY.print(cmd);
-  TEENSY.print('\n');
+  TEENSY.print("\nPING\n");
 
   unsigned long start = millis();
   while (millis() - start < TEENSY_REPLY_TIMEOUT_MS) {
     pollTeensy();
-    if (errSeq   != errBefore) { errOut = lastErr; return false; }
-    if (replySeq != seqBefore) return true;
+    if (pongSeq != pongBefore) {
+      if (errSeq != errBefore)   { errOut = lastErr; return false; }
+      if (replySeq != seqBefore) return true;
+    }
     delay(1);
   }
   errOut = "teensy not responding";
