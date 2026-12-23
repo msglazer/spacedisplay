@@ -60,6 +60,14 @@ arduino-cli compile --profile esp32 --upload -p <port> firmware/esp32/SpaceDispl
 First start: join the `SpaceDisplay-Setup` hotspot and pick your Wi-Fi network. Then
 `http://spacedisplay.local/api/status` should answer.
 
+## Automatic compile check
+
+GitHub compiles both sketches on every pull request and every push to `main`
+(`.github/workflows/compile.yml`), with the versions in each `sketch.yaml`. The ESP32 build uses the
+placeholder password from `secrets.example.h`, so don't flash a build made there. The arduino-cli
+version is set in the workflow file. The check can't tell whether the buttons, displays or Wi-Fi
+work; test those on the board.
+
 ## Control page
 
 Open `web/index.html` in a browser and enter the ESP32's address.
