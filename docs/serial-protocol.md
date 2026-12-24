@@ -1,6 +1,6 @@
 # Teensy ↔ ESP32 serial link
 
-The firmware update messages (`FW ...`) and `VERSION` are described in the header of `SpaceDisplayCode.ino`.
+The firmware update messages (`FW ...`) are described in the header of `SpaceDisplayCode.ino`.
 
 UART1 on both, 115200 8N1, crossed on the PCB.
 - Teensy: `Serial1`, pins 0 (RX1, pad 19) / 1 (TX1, pad 17).
@@ -11,6 +11,7 @@ Text lines ending `\n`, groups 1–4:
 | ESP32 → Teensy | Teensy reply |
 |---|---|
 | `PING` | `PONG` |
+| `VERSION` | `VERSION <version> <image bytes> <image crc32>`, the last two in hex (Teensy 0.2.0+) |
 | `GET` | `COUNTS c1 c2 c3 c4` |
 | `SET <g> <v>` / `INC <g>` / `DEC <g>` / `RESET <g>` | `COUNTS ...` |
 | `UPTIME` | `UPTIME <seconds>` (Teensy 0.3.0+) |
