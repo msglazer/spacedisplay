@@ -41,10 +41,11 @@ jobs:
         with:
           version: "1.6.0"
 
-      # The real password is never on GitHub, so build with the placeholder.
+      # The real password is never on GitHub, so build with placeholders. The hotspot password
+      # is empty in the example, which the sketch refuses.
       - name: Use placeholder secrets.h
         if: matrix.profile == 'esp32'
-        run: cp secrets.example.h secrets.h
+        run: sed '/PORTAL_PASSWORD/s/""/"only-for-this-check"/' secrets.example.h > secrets.h
         working-directory: ${{ matrix.sketch }}
 
       # Not cached: the ESP32 tools take over 2 GB and download quickly.

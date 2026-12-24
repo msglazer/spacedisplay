@@ -133,14 +133,17 @@ function tick() {
     led.problem,
   ].filter(Boolean);
 
+  // What is wrong with the settings can quote the file, which holds my location and the Cesium token. So
+  // other devices only hear that something is.
+  const forOthers = problems.map((p) => (p === settings.problem ? 'Something is wrong with the settings file. The app\'s window says what.' : p));
   status = {
     ...tracker.status(s, (n) => orbits.orbit(n), now, test.kind),
     orbits_downloaded_at: lastDownload && new Date(lastDownload).toISOString(),
-    problems,
+    problems: forOthers,
   };
   led.update(s.led_signal ? s.board_address : null, status.led);
   useWindowSettings(s);
-  if (window?.isVisible()) {
+  if (window) { // also when it's hidden, because it tries the Cesium token
     const config = { settings: s, orbits: Object.fromEntries(numbers.map((n) => [n, orbits.orbit(n)])), badModels: Object.keys(badModels) };
     if (JSON.stringify(config) !== shownConfig) {
       shownConfig = JSON.stringify(config);
@@ -149,6 +152,7 @@ function tick() {
   }
   const live = {
     ...status,
+    problems,
     updating: orbits.updating,
     update_unlocks_at: orbits.unlocksAt(),
     not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),

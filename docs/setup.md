@@ -25,7 +25,7 @@ run start to finish on a clean Windows PC. Correct them here if something differ
 
 3. Create `secrets.h` and set both passwords in it. If the ESP32 is already running, use the
    `OTA_PASSWORD` it has now, because Wi-Fi updates ask for it. `PORTAL_PASSWORD` is for the Wi-Fi
-   setup hotspot (8 to 63 characters). Never commit `secrets.h`.
+   setup hotspot (8 to 63 characters; the sketch doesn't compile without it). Never commit `secrets.h`.
 
    ```
    copy firmware\esp32\SpaceDisplay_ESP32\secrets.example.h firmware\esp32\SpaceDisplay_ESP32\secrets.h
@@ -112,8 +112,8 @@ GitHub runs these on every pull request and every push to `main`:
 | `test.yml` | Runs the [quick logic checks](#quick-logic-checks) and the tracker's tests |
 | `installer.yml` | Builds the tracker's Windows installer and tries it, only when the tracker changed |
 
-The sketches are compiled with the versions in each `sketch.yaml`. The ESP32 build uses the
-placeholder passwords from `secrets.example.h`, so don't flash a build made there. The arduino-cli
+The sketches are compiled with the versions in each `sketch.yaml`. The ESP32 build uses
+placeholder passwords, so don't flash a build made there. The arduino-cli
 version is set in the workflow file. These checks can't tell whether the buttons, displays or Wi-Fi
 work; test those on the board.
 

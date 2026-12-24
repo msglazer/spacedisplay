@@ -159,7 +159,7 @@ kept for 2 hours and used instead.
 | `test` | `true` while a test button's 30 seconds run |
 | `next_overhead`, `next_comm_pass` | `satellite`, `starts_at`, `ends_at`, and `station` for a comm pass. `null` if nothing is coming within 24 hours |
 | `satellites` | One entry each: `overhead`, `in_comm_pass`, `geostationary`, `stations` that can see it now, `elevation_deg` from my location, position, and `orbit_time` (how fresh its data is) |
-| `problems` | Anything the app is warning about |
+| `problems` | Anything the app is warning about. For a mistake in the settings file, only the app's window says what it is |
 
 A test changes only the first four fields, not the satellite entries.
 
