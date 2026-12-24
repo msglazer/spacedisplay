@@ -106,6 +106,23 @@ void testCommands() {
   check("bad brightness", ask("BRIGHT 101"), "ERR brightness must be 0-100\n");
 }
 
+void testLed() {
+  factoryFresh();
+  check("LED on", ask("LED 1"), "LED 1\n");
+  run(29000);
+  ask("LED 1");                       // the app repeats it
+  run(29000);
+  check("LED stays on while the messages come", pinLevel[PIN_LED] ? "on" : "off", "on");
+  Serial1.out.clear();
+  run(1100);
+  check("LED goes off after 30 s of silence", pinLevel[PIN_LED] ? "on" : "off", "off");
+  check("and the ESP32 is told once", Serial1.out, "LED 0\n");
+  ask("LED 1");
+  check("LED off", ask("LED 0"), "LED 0\n");
+  check("LED pin is off", pinLevel[PIN_LED] ? "on" : "off", "off");
+  check("bad LED value", ask("LED 2"), "ERR LED must be 0 or 1\n");
+}
+
 int main() {
   testButtons();
   testLimits();
@@ -113,6 +130,7 @@ int main() {
   testReset();
   testSaving();
   testCommands();
+  testLed();
   puts(failures ? "Some checks failed" : "All checks passed");
   return failures != 0;
 }

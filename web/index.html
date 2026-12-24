@@ -228,7 +228,8 @@ function duration(seconds) {
 function showBoards(s) {
   const line = (name, version, up) => `${name} software ${version || "unknown"}, up ${duration(up)}`;
   const text = line("ESP32", s.version, s.uptime_s) + "\n" +
-    (s.teensy.online ? line("Teensy", s.teensy.version, s.teensy.uptime_s) : "Teensy software and uptime unknown");
+    (s.teensy.online ? line("Teensy", s.teensy.version, s.teensy.uptime_s) : "Teensy software and uptime unknown") +
+    (s.teensy.online && typeof s.overhead_led === "boolean" ? `\nOverhead LED ${s.overhead_led ? "on" : "off"}` : "");
   if ($("boards").textContent !== text) $("boards").textContent = text;
 }
 

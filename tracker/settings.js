@@ -17,6 +17,8 @@ const ADDED = {
   dim_from: '22:00', // only in wall mode
   dim_until: '07:00',
   night_brightness: 40, // percent
+  led_signal: false, // light the display board's overhead LED
+  board_address: '192.168.1.21',
 };
 
 // Public places and satellites, so the app shows something before it has been set up.
@@ -72,6 +74,7 @@ export function checkSettings(s) {
     if (v.overhead_km !== undefined) number(v.overhead_km, `${where}: overhead_km`, 10, 8000);
     if (v.comm_passes !== undefined) yesNo(v.comm_passes, `${where}: comm_passes`);
     if (v.comm_deg !== undefined) number(v.comm_deg, `${where}: comm_deg`, 0, 90);
+    if (v.led !== undefined) yesNo(v.led, `${where}: led`);
   };
   const look = (v, where) => {
     if (v.color !== undefined && !/^#[0-9a-f]{6}$/i.test(v.color)) fail(`${where}: color should look like "#7cc4ff"`);
@@ -92,10 +95,12 @@ export function checkSettings(s) {
   number(s.overhead_km, 'overhead_km', 10, 8000);
   number(s.comm_deg, 'comm_deg', 0, 90);
   for (const key of ['daily_update', 'dim_from', 'dim_until']) time(s[key], key);
-  for (const key of ['start_with_windows', 'full_screen', 'wall_mode']) yesNo(s[key], key);
+  for (const key of ['start_with_windows', 'full_screen', 'wall_mode', 'led_signal']) yesNo(s[key], key);
   number(s.night_brightness, 'night_brightness', 5, 100);
   number(s.port, 'port', 1024, 65535);
   if (!Number.isInteger(s.port)) fail('port should be a whole number');
+  text(s.board_address, 'board_address');
+  if (!/^[\w.-]+(:\d{1,5})?$/.test(s.board_address)) fail('board_address should be an address such as "192.168.1.21" or "spacedisplay.local"');
   place(s.my_location, 'my_location');
 
   list(s.stations, 'stations');
@@ -105,7 +110,7 @@ export function checkSettings(s) {
   list(s.groups, 'groups');
   s.groups.forEach((g, i) => {
     const where = `Group ${g?.name || i + 1}`;
-    object(g, where, ['name', 'color', 'symbol', 'model', 'overhead_km', 'comm_passes', 'comm_deg', 'stations']);
+    object(g, where, ['name', 'color', 'symbol', 'model', 'overhead_km', 'comm_passes', 'comm_deg', 'stations', 'led']);
     text(g.name, `${where}: name`);
     passes(g, where);
     look(g, where);
@@ -116,7 +121,7 @@ export function checkSettings(s) {
   list(s.satellites, 'satellites');
   s.satellites.forEach((sat, i) => {
     const where = `Satellite ${sat?.name || i + 1}`;
-    object(sat, where, ['name', 'catalog_number', 'group', 'hidden', 'color', 'symbol', 'model', 'overhead_km', 'comm_passes', 'comm_deg', 'stations']);
+    object(sat, where, ['name', 'catalog_number', 'group', 'hidden', 'color', 'symbol', 'model', 'overhead_km', 'comm_passes', 'comm_deg', 'stations', 'led']);
     text(sat.name, `${where}: name`);
     number(sat.catalog_number, `${where}: catalog_number`, 1, 999999999);
     if (!Number.isInteger(sat.catalog_number)) fail(`${where}: catalog_number should be a whole number`);

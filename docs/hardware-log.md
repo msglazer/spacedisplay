@@ -40,6 +40,9 @@ from the project notes, so paths and commands are as they were at the time.
   ms of the 3 s heartbeat could answer with the counts from before the change.
 - Fixed in Teensy 0.4.2 (found and checked on a PC, not yet on the board): a brightness set less than
   1 s before turning the display off was not saved, so the older one returned after a power cycle.
+- Not yet on the boards: the overhead LED (Teensy 0.5.0, ESP32 0.6.0). Checked on a PC only. To do: set `PIN_LED`
+  (`hardware/pin-map.md`), install both versions, press **Test overhead** in the tracker's settings, then quit
+  the tracker during a test and check that the LED goes off within 30 s.
 - **Network (UniFi, audited 2026-12-17):** UCG Max gateway at 192.168.1.1 + U7 Lite AP. Both
   SSIDs are on the one flat LAN 192.168.1.0/24 ("A" = 2.4 GHz only, "B" = 5 GHz only). Client
   isolation, multicast filtering and IGMP snooping are all **off**, so they were not the cause.

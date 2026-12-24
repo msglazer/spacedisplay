@@ -9,7 +9,7 @@ them, and Wi-Fi control from a web page. The same repo has a Windows app that tr
 - **SparkFun MicroMod ESP32** adds Wi-Fi: an HTTP API, and firmware updates for both boards.
 
 **The Satellite Tracker** shows your satellites on a 3D globe, and which of them are overhead or in a
-comm pass. It runs on a Windows PC and doesn't need the board.
+comm pass. It runs on a Windows PC and doesn't need the board, but can light its overhead LED.
 
 ## What is where
 

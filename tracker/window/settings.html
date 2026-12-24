@@ -17,6 +17,7 @@
   <a href="#groups">Groups</a>
   <a href="#stations">Ground stations</a>
   <a href="#models">3D models</a>
+  <a href="#board">Display board</a>
   <a href="#wall">Wall and startup</a>
   <a href="#orbits">Orbit data</a>
   <a href="#tests">Tests</a>
@@ -71,6 +72,13 @@
     <p id="modelProblem" class="warn" role="status"></p>
   </section>
 
+  <section id="board">
+    <h1>Display board</h1>
+    <p class="quiet">The app can light the overhead LED on the SpaceDisplay. The LED goes off by itself within 30 seconds if this app stops.</p>
+    <div id="boardFields" class="fields"></div>
+    <p id="ledResult" class="quiet" role="status"></p>
+  </section>
+
   <section id="wall">
     <h1>Wall and startup</h1>
     <p class="quiet">Wall mode fills the screen, hides the controls until you move the mouse, keeps the screen on, and lets the picture drift slowly so that nothing burns in.</p>
@@ -87,7 +95,7 @@
 
   <section id="tests">
     <h1>Tests</h1>
-    <p class="quiet">Pretends for 30 seconds that a satellite is overhead or in a comm pass, in the main window and for other devices.</p>
+    <p class="quiet">Pretends for 30 seconds that a satellite is overhead or in a comm pass, in the main window, for other devices and for the LED.</p>
     <p><button id="testOverhead" type="button">Test overhead</button> <button id="testComm" type="button">Test comm pass</button> <span id="testing" class="quiet" role="status"></span></p>
   </section>
 

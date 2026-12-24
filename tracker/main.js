@@ -2,7 +2,8 @@
 //
 //   settings.js   the settings file        orbits.js   overhead, comm pass, next pass
 //   celestrak.js  orbit downloads          server.js   status for other devices
-//   rules.js      which settings apply     window/     what you see: globe, panel, settings page
+//   rules.js      which settings apply     led.js      the display board's overhead LED
+//   window/       what you see: globe, panel, settings page
 //
 // The window works out positions itself, with the same orbits.js, so that it can move smoothly and
 // look ahead. What other devices get always comes from here.
@@ -20,6 +21,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OrbitStore } from './celestrak.js';
+import { Led } from './led.js';
 import { averageAltitude, Tracker } from './orbits.js';
 import { lookFor, MODELS } from './rules.js';
 import { StatusServer } from './server.js';
@@ -27,6 +29,7 @@ import { Settings } from './settings.js';
 
 const TEST_LENGTH = 30 * 1000;
 const AUTOSTART = '--autostart';
+const led = new Led();
 const file = (name) => path.join(import.meta.dirname, name);
 const TYPES = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
@@ -124,6 +127,7 @@ function tick() {
     orbits.saveProblem,
     ...Object.values(badModels),
     server.problem,
+    led.problem,
   ].filter(Boolean);
 
   status = {
@@ -131,6 +135,7 @@ function tick() {
     orbits_downloaded_at: lastDownload && new Date(lastDownload).toISOString(),
     problems,
   };
+  led.update(s.led_signal ? s.board_address : null, status.led);
   useWindowSettings(s);
   if (window?.isVisible()) {
     const config = { settings: s, orbits: Object.fromEntries(numbers.map((n) => [n, orbits.orbit(n)])), badModels: Object.keys(badModels) };
@@ -145,6 +150,7 @@ function tick() {
     update_unlocks_at: orbits.unlocksAt(),
     not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
     test_kind: test.kind,
+    led_result: led.result,
     addresses: server.problem ? [] : server.addresses(),
   };
   for (const w of [window, settingsWindow]) if (w?.isVisible()) w.webContents.send('status', live);

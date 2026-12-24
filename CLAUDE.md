@@ -7,8 +7,8 @@ A display board and a satellite tracking app. The board is a custom PCB with two
   relays requests to the Teensy over UART. Teensy must work with the ESP32 absent.
 - **Control page** (`web/index.html`): one self-contained file using the ESP32's API.
 - **Satellite Tracker** (`tracker/`): Electron desktop app for a Windows PC. Shows satellites on a 3D
-  globe (CesiumJS), works out which are overhead or in a comm pass, and serves that as JSON. Not
-  connected to the boards yet.
+  globe (CesiumJS), works out which are overhead or in a comm pass, and serves that as JSON. Can
+  light the display's overhead LED through the ESP32's API.
 
 The user is an engineer. Each sketch's header comment documents its behaviour in detail;
 read those first.

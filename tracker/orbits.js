@@ -250,6 +250,7 @@ export class Tracker {
       time: iso(now),
       test: test !== null,
       overhead: test === 'overhead' || satellites.some((s) => s.overhead),
+      led: test === 'overhead' || satellites.some((s, i) => s.overhead && rulesFor(settings.satellites[i], settings).led),
       in_comm_pass: test === 'comm_pass' || satellites.some((s) => s.in_comm_pass),
       next_overhead: nextOut(next.overhead),
       next_comm_pass: nextOut(next.comm),

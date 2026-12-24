@@ -17,7 +17,8 @@ and when the next one is. It shares that with other devices on your home network
 The app now starts when you sign in to Windows, full screen, on the monitor it was on last. Both can
 be turned off in the settings. After a restart, Windows waits for you to sign in first.
 
-To get a newer version, do the same again. Your settings and orbits stay, also if you uninstall the app.
+To get a newer version, do the same again. The installer removes the old version first, and puts the new one
+in the same place. Your settings and orbits stay, also if you uninstall the app.
 
 ## Run it from the code
 
@@ -70,6 +71,19 @@ hours the picture is darker until you move the mouse.
 
 F11 or the **Full screen** button turns full screen on and off, and Esc turns it off.
 
+## The overhead LED
+
+The app can light the overhead LED on the SpaceDisplay while a satellite is overhead. Turn it on in the
+settings, under **Display board**, and check the board's address. The line below it says what the board
+answered, and **Test overhead** lights the LED for 30 seconds.
+
+If a satellite shouldn't light it, such as a geostationary one that is always overhead, set **Lights the
+LED** to No for that satellite or its group. The LED goes off within 30 seconds when the app stops. If the
+board doesn't answer, the app warns, keeps trying and carries on with the rest.
+
+This needs Teensy software 0.5.0 and ESP32 software 0.6.0, with the LED's pin set in the Teensy sketch
+(`hardware/pin-map.md`).
+
 ## Settings
 
 The **Settings** button opens them in their own window, so you can watch the globe change. Nothing
@@ -111,12 +125,13 @@ kept for 2 hours and used instead.
 | Field | Meaning |
 |---|---|
 | `overhead`, `in_comm_pass` | `true` if any satellite is, or during a test |
+| `led` | `true` while the overhead LED should be lit: a satellite that may light it is overhead, or an overhead test runs |
 | `test` | `true` while a test button's 30 seconds run |
 | `next_overhead`, `next_comm_pass` | `satellite`, `starts_at`, `ends_at`, and `station` for a comm pass. `null` if nothing is coming within 24 hours |
 | `satellites` | One entry each: `overhead`, `in_comm_pass`, `geostationary`, `stations` that can see it now, `elevation_deg` from my location, position, and `orbit_time` (how fresh its data is) |
 | `problems` | Anything the app is warning about |
 
-A test changes only the first three fields, not the satellite entries.
+A test changes only the first four fields, not the satellite entries.
 
 ## Code
 
