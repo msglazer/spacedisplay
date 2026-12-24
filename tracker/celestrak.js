@@ -7,7 +7,8 @@
 // - Manual (Update now): locked for 2 hours after any download.
 // - The time of each request is saved before it is sent, so a restart can't get around the limit.
 // - No internet: nothing is tried for 2 hours. The button still works, as nothing was downloaded.
-// - Unknown number: that satellite is not asked for again until someone presses Update now.
+// - Unknown number: that satellite is not asked for again until someone presses Update now. If it was
+//   known before, its saved orbit stays in use, and it is asked for once a day for a week.
 // - Any other answer: all downloads stop until someone presses Update now.
 // - Searching (settings page): what is found is kept for 2 hours, and is used when searching for it
 //   again or adding one of the satellites.
@@ -15,6 +16,7 @@
 import fs from 'node:fs';
 
 export const TWO_HOURS = 2 * 60 * 60 * 1000;
+const WEEK = 7 * 24 * 60 * 60 * 1000;
 const URL_START = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=csv&';
 
 /** Parses CelesTrak's CSV into one object per line, keyed by the column names. */
@@ -70,10 +72,7 @@ export class OrbitStore {
   entry(number) { return this.state.satellites[number] ?? { requested_at: null, result: null, fetched_at: null, orbit: null }; }
 
   /** Orbit data to use for a satellite, or null. */
-  orbit(number) {
-    const e = this.entry(number);
-    return e.result === 'not_found' ? null : e.orbit;
-  }
+  orbit(number) { return this.entry(number).orbit; }
 
   /** When Update now can be used (0 = now). */
   unlocksAt() {
@@ -92,7 +91,8 @@ export class OrbitStore {
     const scheduled = lastTimeOfDay(dailyUpdate, now);
     return numbers.filter((number) => {
       const e = this.entry(number);
-      if (e.result === 'not_found' || age(e.requested_at, now) < TWO_HOURS) return false;
+      if (age(e.requested_at, now) < TWO_HOURS) return false;
+      if (e.result === 'not_found') return e.orbit !== null && age(e.fetched_at, now) < WEEK && age(e.requested_at, now) > now - scheduled;
       return e.result !== 'ok' || age(e.fetched_at, now) > now - scheduled;
     });
   }

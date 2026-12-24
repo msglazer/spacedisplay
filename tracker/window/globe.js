@@ -214,7 +214,7 @@ export class Globe {
       const satrec = readOrbit(orbit);
       const look = lookFor(sat, settings);
       if (badModels.includes(look.model)) look.model = null;
-      const drawn = { satrec, look, rules: rulesFor(sat, settings), altitude: averageAltitude(orbit), geostationary: isGeostationary(averageAltitude(orbit)), at: null, high: false, position: new C.Cartesian3(), shownAt: new C.Cartesian3(), turn: new C.Quaternion(), ringTime: null };
+      const drawn = { satrec, look, rules: rulesFor(sat, settings), altitude: averageAltitude(orbit), geostationary: isGeostationary(orbit), at: null, high: false, position: new C.Cartesian3(), shownAt: new C.Cartesian3(), turn: new C.Quaternion(), ringTime: null };
       const seen = () => drawn.at !== null;
       const entity = this.widget.entities.add({
         position: new C.CallbackPositionProperty((time, result) => (seen() ? C.Cartesian3.clone(drawn.shownAt, result) : undefined), false),

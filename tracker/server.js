@@ -3,32 +3,38 @@
 import http from 'node:http';
 import os from 'node:os';
 
+const RETRY = 10 * 1000;
+
 export class StatusServer {
   constructor(getStatus) {
     this.getStatus = getStatus;
     this.port = null;
     this.problem = null;
+    this.retryAt = 0;
   }
 
-  /** Starts, or moves to another port if the setting changed. */
+  /** Call every second. Starts, moves if the setting changed, and tries again if the port can't be used. */
   use(port) {
-    if (port === this.port) return;
+    if (port !== this.port) this.problem = null;
+    else if (!this.problem || Date.now() < this.retryAt) return;
     this.port = port;
-    this.problem = null;
+    this.retryAt = Date.now() + RETRY;
     this.server?.close();
-    this.server = http.createServer((request, response) => {
+    const server = this.server = http.createServer((request, response) => {
       const found = request.url.split('?')[0] === '/api/status';
       const code = !found ? 404 : request.method !== 'GET' ? 405 : 200;
       const body = code === 200 ? this.getStatus() : { error: found ? 'Only GET works here' : 'Try /api/status' };
       response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify(body, null, 2) + '\n');
     });
-    this.server.on('error', (error) => {
+    server.on('listening', () => { if (server === this.server) this.problem = null; });
+    server.on('error', (error) => {
+      if (server !== this.server) return;
       this.problem = error.code === 'EADDRINUSE'
         ? `Port ${port} is used by another program, so other devices can't read the status. Change the port in the settings.`
         : `Other devices can't read the status: ${error.message}`;
     });
-    this.server.listen(port);
+    server.listen(port);
   }
 
   /** Addresses other devices can use, one per network adapter. */

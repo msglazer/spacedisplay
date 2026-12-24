@@ -5,7 +5,7 @@
 // from the group, or else from the default.
 //
 // Whatever depends on the draft has a sync() function, which is called after every change.
-import { angleAt, groundRadius, isGeostationary } from '../orbits.js';
+import { angleAt, groundRadius } from '../orbits.js';
 import { lookFor, MODELS, pickedColor, SYMBOLS } from '../rules.js';
 
 const START = { overhead_km: 750, comm_deg: 10 }; // what Reset gives for the defaults
@@ -23,6 +23,7 @@ let saved;          // what is in the file now, as text
 let basedOn;        // main.js's copy of the file, to notice changes made elsewhere
 let models = [];    // the user's own model files
 let altitudes = {}; // catalog number -> average height in km
+let geostationary = new Set(); // catalog numbers
 
 function toDraft(s) {
   const stations = s.stations.map((st) => ({ ...st }));
@@ -174,7 +175,7 @@ const angleField = (item) => ruleField('Comm pass angle', item, 'comm_deg', { mi
   return `Within about ${km} km on the ground${altitude ? '' : ', if it is 500 km high'}`;
 });
 
-const hasPasses = (sat) => sat.comm_passes ?? sat.group?.comm_passes ?? !isGeostationary(altitudes[sat.catalog_number]);
+const hasPasses = (sat) => sat.comm_passes ?? sat.group?.comm_passes ?? !geostationary.has(sat.catalog_number);
 
 function commField(item) {
   const select = h('select', { onchange: () => { item.comm_passes = { yes: true, no: false }[select.value]; changed(); } });
@@ -186,7 +187,7 @@ function commField(item) {
       const automatic = isGroup ? 'Automatic' : `${inherited === undefined ? 'Automatic' : 'Same as group'} (${hasPasses({ ...item, comm_passes: undefined }) ? 'yes' : 'no'})`;
       fill(select, [['', automatic], ['yes', 'Yes'], ['no', 'No']]);
     },
-    note: () => (item.comm_passes === undefined && item.group?.comm_passes === undefined && (isGroup || isGeostationary(altitudes[item.catalog_number]))
+    note: () => (item.comm_passes === undefined && item.group?.comm_passes === undefined && (isGroup || geostationary.has(item.catalog_number))
       ? `${isGroup ? 'None for geostationary satellites' : 'None, because it is geostationary'}: always in view of the same places` : ''),
   });
 }
@@ -412,7 +413,7 @@ $('search').addEventListener('submit', async (event) => {
   const button = $('search').querySelector('button');
   button.disabled = true;
   $('results').replaceChildren(h('p', { className: 'quiet', textContent: 'Searching…' }));
-  const { found, total, problem } = await app.search($('query').value);
+  const { found, total, problem } = await app.search($('query').value).catch((error) => ({ problem: `The search didn't work: ${error.message}` }));
   button.disabled = false;
   if (problem || !total) {
     $('results').replaceChildren(h('p', { className: problem ? 'warn' : 'quiet', textContent: problem ?? 'CelesTrak has no satellite like that.' }));
@@ -428,6 +429,7 @@ $('search').addEventListener('submit', async (event) => {
   const add = (f) => {
     if (isAdded(f)) return;
     altitudes[f.catalog_number] = f.altitude;
+    if (f.geostationary) geostationary.add(f.catalog_number);
     addTo(draft.satellites, $('satelliteList'), { name: f.name, catalog_number: f.catalog_number, group: draft.groups[group.value] }, satelliteRow);
   };
   const all = withSync(h('button', { type: 'button', onclick: () => { found.forEach(add); changed(); } }), () => {
@@ -466,6 +468,7 @@ $('openFile').addEventListener('click', () => app.openSettingsFile());
 
 function show(loaded) {
   ({ models, altitudes } = loaded);
+  geostationary = new Set(loaded.geostationary);
   basedOn = loaded.based_on;
   draft = toDraft(loaded.settings);
   plain = toSettings(draft);
@@ -522,13 +525,14 @@ document.addEventListener('invalid', (event) => { const line = event.target.clos
 
 $('settings').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const { problem, based_on } = await app.saveSettings(plain, basedOn);
+  const sent = plain; // it can be edited again before the answer comes
+  const { problem, based_on } = await app.saveSettings(sent, basedOn);
   if (problem) return say(problem, true);
   basedOn = based_on;
-  saved = JSON.stringify(plain);
+  saved = JSON.stringify(sent);
   $('problem').hidden = true;
   changed();
-  say('Saved.');
+  if (!isDirty()) say('Saved.');
 });
 $('discard').addEventListener('click', async () => show(await app.loadSettings()));
 
