@@ -1,0 +1,169 @@
+// Works out where each satellite is, whether it is overhead or in a comm pass, and what comes next.
+//
+// - Overhead: above its overhead angle, seen from my location.
+// - In a comm pass: above its comm angle, seen from at least one of its ground stations.
+// Angles are straight-line elevation above a flat horizon: no hills, buildings or bending of light.
+
+import * as sgp4 from 'satellite.js';
+import { rulesFor } from './settings.js';
+
+const DEG = Math.PI / 180;
+const DAY = 24 * 60 * 60 * 1000;
+const STEP = 10 * 1000;            // passes shorter than this could be missed
+const REDO_AFTER = 10 * 60 * 1000; // so the search keeps reaching 24 hours ahead
+const OLD_AFTER = 7 * DAY;
+
+/** SGP4 with the Earth-fixed position (km) at a time, or null if the orbit can't be worked out. */
+function positionAt(satrec, time) {
+  const date = new Date(time);
+  const result = sgp4.propagate(satrec, date);
+  return result && sgp4.eciToEcf(result.position, sgp4.gstime(date));
+}
+
+export const siteFrom = (place) => ({
+  latitude: place.latitude * DEG,
+  longitude: place.longitude * DEG,
+  height: (place.altitude_m ?? 0) / 1000,
+});
+
+const elevation = (site, position) => sgp4.ecfToLookAngles(site, position).elevation / DEG;
+
+/** Look angles in degrees and km, for checking against other trackers. */
+export function lookAngles(orbit, place, time) {
+  const position = positionAt(sgp4.json2satrec(orbit), time);
+  if (!position) return null;
+  const { azimuth, elevation: el, rangeSat } = sgp4.ecfToLookAngles(siteFrom(place), position);
+  return { azimuth: azimuth / DEG, elevation: el / DEG, range: rangeSat };
+}
+
+/**
+ * Finds when isUp() is true: the end of the present pass (if any) and the next one to start.
+ * Times are to the nearest second. An end is null if it is more than 24 hours away.
+ */
+export function findPasses(isUp, now) {
+  const limit = now + DAY;
+  const change = (from, to, before) => { // the second at which isUp stops being `before`
+    while (to - from > 1000) {
+      const middle = (from + to) / 2;
+      if (isUp(middle) === before) from = middle; else to = middle;
+    }
+    return Math.round(to / 1000) * 1000;
+  };
+  const nextChange = (from, before) => {
+    for (let t = from; t < limit; t += STEP) if (isUp(t + STEP) !== before) return { at: change(t, t + STEP, before), after: t + STEP };
+    return null;
+  };
+
+  let from = now, ends_at = null;
+  if (isUp(now)) {
+    const end = nextChange(now, true);
+    if (!end) return { ends_at: null, next: null };
+    ends_at = end.at;
+    from = end.after;
+  }
+  const start = nextChange(from, false);
+  const end = start && nextChange(start.after, true);
+  return { ends_at, next: start && { starts_at: start.at, ends_at: end?.at ?? null } };
+}
+
+export class Tracker {
+  constructor() { this.cache = new Map(); }
+
+  /** One satellite's status. `orbit` is CelesTrak's data for it, or null. */
+  satellite(sat, orbit, settings, now) {
+    const out = {
+      name: sat.name,
+      catalog_number: sat.catalog_number,
+      overhead: false,
+      in_comm_pass: false,
+      stations: [],
+      elevation_deg: null,
+      latitude: null,
+      longitude: null,
+      altitude_km: null,
+      orbit_time: null,
+      orbit_is_old: false,
+      no_data: true,
+    };
+    if (!orbit) return { out, passes: null };
+
+    const rules = rulesFor(sat, settings);
+    const key = JSON.stringify([orbit, rules, settings.my_location]);
+    let c = this.cache.get(sat.catalog_number);
+    if (c?.key !== key) {
+      c = {
+        key,
+        satrec: sgp4.json2satrec(orbit),
+        home: siteFrom(settings.my_location),
+        stations: rules.stations.map((st) => ({ name: st.name, site: siteFrom(st) })),
+        passes: null,
+      };
+      this.cache.set(sat.catalog_number, c);
+    }
+
+    const position = positionAt(c.satrec, now);
+    if (!position || !Number.isFinite(position.x)) return { out, passes: null };
+    const ground = sgp4.eciToGeodetic(position, 0); // already Earth-fixed, so no rotation
+    const el = elevation(c.home, position);
+    const epoch = Date.parse(orbit.EPOCH + 'Z');
+    out.no_data = false;
+    out.overhead = el >= rules.overhead_deg;
+    out.stations = c.stations.filter((st) => elevation(st.site, position) >= rules.comm_deg).map((st) => st.name);
+    out.in_comm_pass = out.stations.length > 0;
+    out.elevation_deg = Math.round(el * 10) / 10;
+    out.latitude = Math.round(ground.latitude / DEG * 100) / 100;
+    out.longitude = Math.round(ground.longitude / DEG * 100) / 100;
+    out.altitude_km = Math.round(ground.height);
+    out.orbit_time = new Date(epoch).toISOString();
+    out.orbit_is_old = Math.abs(now - epoch) > OLD_AFTER;
+
+    const p = c.passes;
+    const passed = (time) => time !== null && time !== undefined && now >= time;
+    if (!p || now < p.found_at || now - p.found_at > REDO_AFTER
+      || passed(p.overhead.ends_at) || passed(p.overhead.next?.starts_at)
+      || passed(p.comm.ends_at) || passed(p.comm.next?.starts_at)) {
+      const seen = (sites, angle) => (time) => {
+        const where = positionAt(c.satrec, time);
+        return !!where && sites.some((site) => elevation(site, where) >= angle);
+      };
+      c.passes = {
+        found_at: now,
+        overhead: findPasses(seen([c.home], rules.overhead_deg), now),
+        comm: findPasses(seen(c.stations.map((st) => st.site), rules.comm_deg), now),
+      };
+      const start = c.passes.comm.next?.starts_at;
+      if (start) {
+        const where = positionAt(c.satrec, start);
+        const best = c.stations.map((st) => ({ name: st.name, el: elevation(st.site, where) })).sort((a, b) => b.el - a.el)[0];
+        c.passes.comm.next.station = best.name;
+      }
+    }
+    return { out, passes: c.passes };
+  }
+
+  /** Everything about the satellites, for the window and the network. `test` is 'overhead', 'comm_pass' or null. */
+  status(settings, orbitFor, now, test = null) {
+    const iso = (time) => (time === null || time === undefined ? null : new Date(time).toISOString());
+    const next = { overhead: null, comm: null };
+    const satellites = settings.satellites.map((sat) => {
+      const { out, passes } = this.satellite(sat, orbitFor(sat.catalog_number), settings, now);
+      out.overhead_ends_at = out.overhead ? iso(passes.overhead.ends_at) : null;
+      out.comm_pass_ends_at = out.in_comm_pass ? iso(passes.comm.ends_at) : null;
+      for (const kind of ['overhead', 'comm']) {
+        const pass = passes?.[kind].next;
+        if (pass && (!next[kind] || pass.starts_at < next[kind].starts_at)) next[kind] = { satellite: sat.name, ...pass };
+      }
+      return out;
+    });
+    const nextOut = (pass) => pass && { ...pass, starts_at: iso(pass.starts_at), ends_at: iso(pass.ends_at) };
+    return {
+      time: iso(now),
+      test: test !== null,
+      overhead: test === 'overhead' || satellites.some((s) => s.overhead),
+      in_comm_pass: test === 'comm_pass' || satellites.some((s) => s.in_comm_pass),
+      next_overhead: nextOut(next.overhead),
+      next_comm_pass: nextOut(next.comm),
+      satellites,
+    };
+  }
+}
