@@ -19,7 +19,7 @@ Read when relevant:
 - `docs/api.md`: HTTP API, Wi-Fi behaviour, Teensy update over Wi-Fi, control page
 - `docs/hardware-log.md`: what was tested on hardware, known issues, network notes
 - `hardware/pin-map.md`: pins, display chain, brightness
-- `tracker/README.md`: running the tracker, its settings file and status JSON
+- `tracker/README.md`: installing and running the tracker, its settings file and status JSON
 
 ## Rules
 

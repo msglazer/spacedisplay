@@ -5,10 +5,10 @@
 // from the group, or else from the default.
 //
 // Whatever depends on the draft has a sync() function, which is called after every change.
-import { groundRadius } from '../orbits.js';
-import { lookFor, MODELS, SYMBOLS } from '../rules.js';
+import { angleAt, groundRadius, isGeostationary } from '../orbits.js';
+import { lookFor, MODELS, pickedColor, SYMBOLS } from '../rules.js';
 
-const START = { overhead_deg: 30, comm_deg: 10 }; // what Reset gives for the defaults
+const START = { overhead_km: 750, comm_deg: 10 }; // what Reset gives for the defaults
 const SIGNS = { dot: '●', square: '■', diamond: '◆', triangle: '▲', star: '★', cross: '✖' };
 const LOOKS = {
   dot: 'Dot', square: 'Square', diamond: 'Diamond', triangle: 'Triangle', star: 'Star', cross: 'Cross',
@@ -34,14 +34,20 @@ function toDraft(s) {
 
 function toSettings(d) {
   const place = ({ name, latitude, longitude, altitude_m }) => ({ name, latitude, longitude, altitude_m });
-  const shared = ({ color, symbol, model, overhead_deg, comm_deg, stations }) => ({
-    color, symbol, model, overhead_deg, comm_deg, stations: stations && d.stations.filter((st) => stations.has(st)).map((st) => st.name),
+  const shared = ({ color, symbol, model, overhead_km, comm_passes, comm_deg, stations }) => ({
+    color, symbol, model, overhead_km, comm_passes, comm_deg, stations: stations && d.stations.filter((st) => stations.has(st)).map((st) => st.name),
   });
   const settings = {
-    overhead_deg: d.overhead_deg,
+    overhead_km: d.overhead_km,
     comm_deg: d.comm_deg,
     daily_update: d.daily_update,
     port: d.port,
+    start_with_windows: d.start_with_windows,
+    full_screen: d.full_screen,
+    wall_mode: d.wall_mode,
+    dim_from: d.dim_from,
+    dim_until: d.dim_until,
+    night_brightness: d.night_brightness,
     my_location: place(d.my_location),
     stations: d.stations.map(place),
     groups: d.groups.map((g) => ({ name: g.name, ...shared(g) })),
@@ -112,6 +118,16 @@ function numberField(label, item, key, { min, max, step = 'any', required = true
   return field(label, input, { value: () => item[key], sync: () => { input.placeholder = placeholder?.() ?? ''; }, ...rest });
 }
 
+function timeField(label, key, note) {
+  const input = h('input', { type: 'time', required: true, oninput: () => { draft[key] = input.value; changed(); } });
+  return field(label, input, { value: () => draft[key], note });
+}
+
+function yesNoField(label, key, note = '') {
+  const input = h('input', { type: 'checkbox', onchange: () => { draft[key] = input.checked; changed(); } });
+  return withSync(h('div', { className: 'field' }, h('label', {}, h('span', { textContent: label }), input), h('small', { textContent: note })), () => { input.checked = draft[key]; });
+}
+
 function placeFields(place) {
   const fields = [
     numberField('Latitude', place, 'latitude', { min: -90, max: 90, note: () => 'Degrees. South is negative.' }),
@@ -132,25 +148,44 @@ function placeFields(place) {
 
 const groupNote = (item) => (item.group ? `From group ${item.group.name || 'without a name'}` : 'Default');
 
-/** `item` is a satellite, a group, or the draft itself for the default. */
-function angleField(label, item, key) {
+/** A number that comes from the group or the default if it's empty. `item` can also be the draft itself, for the default. */
+function ruleField(label, item, key, limits, note) {
   const isDefault = item === draft;
   const inherited = () => item.group?.[key] ?? draft[key];
   return numberField(label, item, key, {
-    min: 0,
-    max: 90,
+    ...limits,
     required: isDefault,
     placeholder: isDefault ? undefined : inherited,
-    note: () => {
-      const angle = item[key] ?? inherited();
-      const altitude = altitudes[item.catalog_number];
-      const from = item[key] !== undefined ? '' : item.group?.[key] !== undefined ? `${groupNote(item)}. ` : 'Default. ';
-      if (!(angle >= 0 && angle <= 90)) return from;
-      const km = (Math.round(groundRadius(angle, altitude ?? 500) / 10) * 10).toLocaleString();
-      return `${from}Within about ${km} km on the ground${altitude ? '' : ', if it is 500 km high'}`;
-    },
+    note: () => (item[key] !== undefined ? '' : item.group?.[key] !== undefined ? `${groupNote(item)}. ` : 'Default. ') + note(item[key] ?? inherited()),
     reset: () => { item[key] = isDefault ? START[key] : undefined; },
     isOwn: () => item[key] !== (isDefault ? START[key] : undefined),
+  });
+}
+
+const overheadField = (item) => ruleField('Overhead distance', item, 'overhead_km', { min: 10, max: 8000 }, (km) =>
+  (km > 0 && angleAt(km, 500) > 0 ? `Kilometers. At the edge, a satellite 500 km high is ${Math.round(angleAt(km, 500))}° above the horizon` : 'Kilometers'));
+
+const angleField = (item) => ruleField('Comm pass angle', item, 'comm_deg', { min: 0, max: 90 }, (angle) => {
+  if (!(angle >= 0 && angle <= 90)) return '';
+  const altitude = altitudes[item.catalog_number];
+  const km = (Math.round(groundRadius(angle, altitude ?? 500) / 10) * 10).toLocaleString();
+  return `Within about ${km} km on the ground${altitude ? '' : ', if it is 500 km high'}`;
+});
+
+const hasPasses = (sat) => sat.comm_passes ?? sat.group?.comm_passes ?? !isGeostationary(altitudes[sat.catalog_number]);
+
+function commField(item) {
+  const select = h('select', { onchange: () => { item.comm_passes = { yes: true, no: false }[select.value]; changed(); } });
+  const isGroup = draft.groups.includes(item);
+  return field('Comm passes', select, {
+    value: () => ({ true: 'yes', false: 'no' })[item.comm_passes] ?? '',
+    sync: () => {
+      const inherited = item.group?.comm_passes;
+      const automatic = isGroup ? 'Automatic' : `${inherited === undefined ? 'Automatic' : 'Same as group'} (${hasPasses({ ...item, comm_passes: undefined }) ? 'yes' : 'no'})`;
+      fill(select, [['', automatic], ['yes', 'Yes'], ['no', 'No']]);
+    },
+    note: () => (item.comm_passes === undefined && item.group?.comm_passes === undefined && (isGroup || isGeostationary(altitudes[item.catalog_number]))
+      ? `${isGroup ? 'None for geostationary satellites' : 'None, because it is geostationary'}: always in view of the same places` : ''),
   });
 }
 
@@ -181,6 +216,8 @@ function lookFields(item) {
     const at = draft.satellites.indexOf(item);
     return at < 0 ? item.color ?? '#808080' : lookFor(plain.satellites[at], plain).color;
   };
+  const isGroup = draft.groups.includes(item);
+  const picked = () => (isGroup ? item.color !== undefined : pickedColor(item));
   return [
     field('Look', select, {
       value: own,
@@ -196,9 +233,9 @@ function lookFields(item) {
     }),
     field('Color', color, {
       value: shownColor,
-      note: () => (item.color ? '' : item.group?.color ? groupNote(item) : draft.groups.includes(item) ? 'Each satellite has its own color' : 'Automatic'),
+      note: () => (picked() ? '' : item.group?.color ? groupNote(item) : isGroup ? 'Each satellite has its own color' : 'Automatic'),
       reset: () => { item.color = undefined; },
-      isOwn: () => item.color !== undefined,
+      isOwn: picked,
     }),
   ];
 }
@@ -279,7 +316,7 @@ function satelliteRow(sat) {
     shown.checked = !sat.hidden;
     shown.setAttribute('aria-label', `Show ${sat.name}`);
   });
-  const angle = (key) => sat[key] ?? sat.group?.[key] ?? draft[key];
+  const rule = (key) => sat[key] ?? sat.group?.[key] ?? draft[key];
   const group = h('select', { onchange: () => { sat.group = draft.groups[group.value]; changed(); } });
   return row(sat, draft.satellites, {
     first: shown,
@@ -287,7 +324,7 @@ function satelliteRow(sat) {
       const at = draft.satellites.indexOf(sat);
       return lookFor(plain.satellites[at], plain);
     },
-    summary: () => [sat.name, String(sat.catalog_number), sat.group?.name ?? '', `Overhead ${degrees(angle('overhead_deg'))}`, `Comm ${degrees(angle('comm_deg'))}`],
+    summary: () => [sat.name, String(sat.catalog_number), sat.group?.name ?? '', `Overhead ${rule('overhead_km') ?? '?'} km`, hasPasses(sat) ? `Comm ${degrees(rule('comm_deg'))}` : 'No comm passes'],
     // Automatic colors go by position, so keep the ones that would change.
     remove: () => draft.satellites.forEach((other, i) => {
       if (i > draft.satellites.indexOf(sat) && !other.color && !other.group?.color) other.color = lookFor(plain.satellites[i], plain).color;
@@ -299,8 +336,9 @@ function satelliteRow(sat) {
     sync: () => fill(group, [['', 'None'], ...draft.groups.map((g, i) => [String(i), g.name || 'Without a name'])]),
   }),
   ...lookFields(sat),
-  angleField('Overhead angle', sat, 'overhead_deg'),
-  angleField('Comm pass angle', sat, 'comm_deg'),
+  overheadField(sat),
+  commField(sat),
+  angleField(sat),
   stationsField(sat));
 }
 
@@ -313,8 +351,9 @@ function groupRow(g) {
   },
   nameField(g, () => draft.groups),
   ...lookFields(g),
-  angleField('Overhead angle', g, 'overhead_deg'),
-  angleField('Comm pass angle', g, 'comm_deg'),
+  overheadField(g),
+  commField(g),
+  angleField(g),
   stationsField(g),
   checkList('Satellites', {
     all: () => draft.satellites,
@@ -421,11 +460,18 @@ function show(loaded) {
   $('problem').hidden = !loaded.problem;
   $('problem').textContent = `${loaded.problem} Saving here replaces the file.`;
 
-  const time = h('input', { type: 'time', required: true, oninput: () => { draft.daily_update = time.value; changed(); } });
   $('locationFields').replaceChildren(nameField(draft.my_location, () => []), ...placeFields(draft.my_location));
-  $('angleFields').replaceChildren(angleField('Overhead angle', draft, 'overhead_deg'), angleField('Comm pass angle', draft, 'comm_deg'));
-  $('updateFields').replaceChildren(field('Daily update', time, { value: () => draft.daily_update }));
+  $('passFields').replaceChildren(overheadField(draft), angleField(draft));
+  $('updateFields').replaceChildren(timeField('Daily update', 'daily_update'));
   $('sharingFields').replaceChildren(numberField('Port', draft, 'port', { min: 1024, max: 65535, step: 1, note: () => 'Change it only if another program uses this one.' }));
+  $('wallFields').replaceChildren(
+    yesNoField('Wall mode', 'wall_mode'),
+    timeField('Dim from', 'dim_from', () => 'Only in wall mode, while the mouse is still'),
+    timeField('Dim until', 'dim_until'),
+    numberField('Night brightness', draft, 'night_brightness', { min: 5, max: 100, note: () => 'Percent. 100 is not dimmed.' }),
+    yesNoField('Start with Windows', 'start_with_windows', loaded.installed ? 'Once you have signed in' : 'Only for the installed app, not with npm start'),
+    yesNoField('Then full screen', 'full_screen', 'F11 also turns full screen on and off, and Esc turns it off'));
+  $('version').textContent = `Version ${loaded.version}.`;
   $('satelliteList').replaceChildren(...draft.satellites.map(satelliteRow));
   $('groupList').replaceChildren(...draft.groups.map(groupRow));
   $('stationList').replaceChildren(...draft.stations.map(stationRow));

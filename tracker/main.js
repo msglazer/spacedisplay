@@ -10,9 +10,12 @@
 // Everything is worked out here, once a second, whether or not the window is open. Closing the
 // window leaves the app running as an icon by the clock; Quit is in that icon's menu.
 //
+// When it starts with Windows, it gets the option --autostart. That only works for the installed app,
+// not with npm start.
+//
 // Settings and orbit data are in %APPDATA%\Satellite Tracker, not in the repo.
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, protocol, screen, shell, Tray } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +26,7 @@ import { StatusServer } from './server.js';
 import { Settings } from './settings.js';
 
 const TEST_LENGTH = 30 * 1000;
+const AUTOSTART = '--autostart';
 const file = (name) => path.join(import.meta.dirname, name);
 const TYPES = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
@@ -35,6 +39,9 @@ let test = { kind: null, until: 0 }; // kind: 'overhead' or 'comm_pass'
 let timer;
 let quitting = false;
 let saidStillRunning = false;
+let startsWithWindows = null;       // what Windows was last told
+let wallMode = null;
+let awake = null;                   // keeps the screen on
 let shownConfig = null;             // the settings and orbits the window has
 
 // The window's files come from app://tracker/, because a page opened straight from a file can't load
@@ -124,6 +131,7 @@ function tick() {
     orbits_downloaded_at: lastDownload && new Date(lastDownload).toISOString(),
     problems,
   };
+  useWindowSettings(s);
   if (window?.isVisible()) {
     const config = { settings: s, orbits: Object.fromEntries(numbers.map((n) => [n, orbits.orbit(n)])), badModels: Object.keys(badModels) };
     if (JSON.stringify(config) !== shownConfig) {
@@ -144,6 +152,48 @@ function tick() {
   tray?.setToolTip(`Satellite Tracker: ${what ? `satellite ${what}` : 'nothing overhead'}`);
 }
 
+/** Does what the settings about Windows and the wall say. */
+function useWindowSettings(s) {
+  if (app.isPackaged && process.platform === 'win32' && startsWithWindows !== s.start_with_windows) {
+    startsWithWindows = s.start_with_windows;
+    // Only when it differs, or it would undo a choice made in Windows' own list of startup apps.
+    if (app.getLoginItemSettings({ args: [AUTOSTART] }).openAtLogin !== startsWithWindows) {
+      app.setLoginItemSettings({ openAtLogin: startsWithWindows, args: [AUTOSTART] });
+    }
+  }
+  if (wallMode === false && s.wall_mode && window) { // just turned on
+    window.show();
+    window.setFullScreen(true);
+    settingsWindow?.moveTop();
+  }
+  wallMode = s.wall_mode;
+  const stayAwake = wallMode && Boolean(window?.isVisible());
+  if (stayAwake && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
+  if (!stayAwake && awake !== null) {
+    powerSaveBlocker.stop(awake);
+    awake = null;
+  }
+}
+
+// Where the main window was, so that it comes back on the same monitor.
+const placeFile = () => path.join(app.getPath('userData'), 'window.json');
+
+function lastPlace() {
+  try {
+    const place = JSON.parse(fs.readFileSync(placeFile(), 'utf8'));
+    const x = place.bounds.x + place.bounds.width / 2, y = place.bounds.y + place.bounds.height / 2;
+    // That monitor may be gone.
+    if (screen.getAllDisplays().some(({ bounds: b }) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height)) return place;
+  } catch { /* first run */ }
+  return { bounds: { width: 1200, height: 800 } };
+}
+
+function savePlace() {
+  try {
+    fs.writeFileSync(placeFile(), JSON.stringify({ bounds: window.getNormalBounds(), maximized: window.isMaximized(), full_screen: window.isFullScreen() }));
+  } catch { /* it opens in the usual place next time */ }
+}
+
 function showWindow() {
   if (window) {
     if (window.isMinimized()) window.restore();
@@ -151,9 +201,9 @@ function showWindow() {
     window.focus();
     return;
   }
+  const place = lastPlace();
   window = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    ...place.bounds,
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#0b1120',
@@ -161,8 +211,15 @@ function showWindow() {
     webPreferences: { preload: file('window/preload.cjs'), spellcheck: false },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.on('will-navigate', (event, url) => { if (url !== window.webContents.getURL()) event.preventDefault(); }); // only reloads
   window.webContents.on('did-finish-load', () => { shownConfig = null; tick(); });
+  window.webContents.on('render-process-gone', () => { if (!quitting) setTimeout(() => window?.isDestroyed() || window?.reload(), 5000); });
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') window.setFullScreen(!window.isFullScreen());
+    if (input.key === 'Escape') window.setFullScreen(false);
+  });
+  for (const change of ['moved', 'resized', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) window.on(change, savePlace);
   window.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -172,6 +229,9 @@ function showWindow() {
       tray.displayBalloon({ iconType: 'info', title: 'Satellite Tracker is still running', content: 'Click its icon by the clock to open it again, or right-click it to quit.' });
     }
   });
+  if (place.maximized) window.maximize();
+  const { wall_mode: wall, full_screen: fullScreen } = settings.current;
+  if (place.full_screen || wall || (fullScreen && process.argv.includes(AUTOSTART))) window.setFullScreen(true);
   window.loadURL('app://tracker/window/index.html');
 }
 
@@ -246,6 +306,7 @@ if (!app.requestSingleInstanceLock()) {
       test = { kind, until: Date.now() + TEST_LENGTH };
       tick();
     });
+    ipcMain.on('full-screen', () => window.setFullScreen(!window.isFullScreen()));
     ipcMain.on('open-settings', showSettings);
     ipcMain.on('open-settings-file', openSettingsFile);
     ipcMain.on('open-models', () => shell.openPath(ownModels));
@@ -256,6 +317,8 @@ if (!app.requestSingleInstanceLock()) {
         settings: settings.current,
         based_on: settings.lastText,
         problem: settings.problem,
+        version: app.getVersion(),
+        installed: app.isPackaged,
         models: listModels(),
         altitudes: Object.fromEntries(numbers.filter((n) => orbits.orbit(n)).map((n) => [n, averageAltitude(orbits.orbit(n))])),
       };

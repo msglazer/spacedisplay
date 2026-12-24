@@ -12,11 +12,12 @@
 <body>
 <nav aria-label="Sections">
   <a href="#location">My location</a>
-  <a href="#angles">Pass angles</a>
+  <a href="#passes">Passes</a>
   <a href="#satellites">Satellites</a>
   <a href="#groups">Groups</a>
   <a href="#stations">Ground stations</a>
   <a href="#models">3D models</a>
+  <a href="#wall">Wall and startup</a>
   <a href="#orbits">Orbit data</a>
   <a href="#tests">Tests</a>
   <a href="#sharing">Sharing</a>
@@ -32,10 +33,10 @@
     <div id="locationFields" class="fields"></div>
   </section>
 
-  <section id="angles">
-    <h1>Pass angles</h1>
-    <p class="quiet">How high above the horizon a satellite has to be: 0° is on the horizon and 90° is straight up. A lower angle makes a wider circle and longer passes. Groups and satellites can have their own.</p>
-    <div id="angleFields" class="fields"></div>
+  <section id="passes">
+    <h1>Passes</h1>
+    <p class="quiet">A satellite is overhead when the spot right below it is this close to my location. It is in a comm pass when it is this high above the horizon at one of its ground stations: 0° is on the horizon and 90° is straight up. Groups and satellites can have their own.</p>
+    <div id="passFields" class="fields"></div>
   </section>
 
   <section id="satellites">
@@ -50,7 +51,7 @@
 
   <section id="groups">
     <h1>Groups</h1>
-    <p class="quiet">Satellites in a group share its look, angles and ground stations, unless they have their own.</p>
+    <p class="quiet">Satellites in a group share its look, passes and ground stations, unless they have their own.</p>
     <div id="groupList" class="list"></div>
     <p><button id="addGroup" type="button">Add a group</button></p>
   </section>
@@ -68,6 +69,12 @@
     <ul id="modelList"></ul>
     <p><button id="addModels" type="button">Add a model</button> <button id="openModels" type="button">Open models folder</button></p>
     <p id="modelProblem" class="warn" role="status"></p>
+  </section>
+
+  <section id="wall">
+    <h1>Wall and startup</h1>
+    <p class="quiet">Wall mode fills the screen, hides the controls until you move the mouse, keeps the screen on, and lets the picture drift slowly so that nothing burns in.</p>
+    <div id="wallFields" class="fields"></div>
   </section>
 
   <section id="orbits">
@@ -94,7 +101,7 @@
   <section id="about">
     <h1>File and credits</h1>
     <p><button id="openFile" type="button">Open settings file</button> <span class="quiet">To back it up, or edit it by hand.</span></p>
-    <p class="quiet">Orbits from CelesTrak. Earth pictures from NASA. Globe by CesiumJS.</p>
+    <p class="quiet">Orbits from CelesTrak. Earth pictures from NASA. Globe by CesiumJS. <span id="version"></span></p>
   </section>
 </main>
 

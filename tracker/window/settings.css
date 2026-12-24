@@ -41,7 +41,7 @@ summary:hover, details[open] > summary { background: var(--panel); }
 summary:focus-visible { outline-offset: -3px; }
 .mark { width: 1rem; text-align: center; }
 .mark:empty { display: none; }
-.cells { flex: 1; display: grid; grid-template-columns: minmax(8rem, 1.6fr) repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 0 .8rem; color: var(--quiet); }
+.cells { flex: 1; display: grid; grid-template-columns: minmax(8rem, 1.2fr) repeat(auto-fit, minmax(7.6rem, 1fr)); gap: 0 .8rem; color: var(--quiet); }
 .cells b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .row > .fields { padding: .8rem .9rem 1rem 2.8rem; background: var(--panel); }
 .remove { color: var(--bad); }

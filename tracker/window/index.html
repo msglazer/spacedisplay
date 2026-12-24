@@ -39,17 +39,21 @@
 
 <main>
   <div id="globe"></div>
-  <div id="controls">
-    <button id="center">Center</button>
-    <span id="speeds" role="group" aria-label="Speed">
-      <button id="now" aria-pressed="true">Now</button>
-      <button data-speed="1">1×</button>
-      <button data-speed="30">30×</button>
-      <button data-speed="120">120×</button>
-    </span>
-    <span class="quiet">Click the bar to look ahead</span>
+  <div id="bar">
+    <div id="controls">
+      <button id="center">Center</button>
+      <span id="speeds" role="group" aria-label="Speed">
+        <button id="now" aria-pressed="true">Now</button>
+        <button data-speed="1">1×</button>
+        <button data-speed="30">30×</button>
+        <button data-speed="120">120×</button>
+      </span>
+      <span class="quiet">Click the bar to look ahead</span>
+      <button id="fullScreen" title="F11">Full screen</button>
+    </div>
+    <div id="timeline"></div>
   </div>
-  <div id="timeline"></div>
 </main>
+<div id="dim"></div>
 </body>
 </html>

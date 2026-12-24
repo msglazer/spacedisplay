@@ -1,7 +1,8 @@
 // Works out where each satellite is, whether it is overhead or in a comm pass, and what comes next.
 //
-// - Overhead: above its overhead angle, seen from my location.
-// - In a comm pass: above its comm angle, seen from at least one of its ground stations.
+// - Overhead: the point on the ground right below it is within its overhead distance of my location.
+// - In a comm pass: above its comm angle, seen from at least one of its ground stations. A geostationary
+//   satellite never rises or sets, so by default it has no comm passes.
 // Angles are straight-line elevation above a flat horizon: no hills, buildings or bending of light.
 
 // The full path, so that the window can load this file too.
@@ -30,6 +31,25 @@ export const siteFrom = (place) => ({
   height: (place.altitude_m ?? 0) / 1000,
 });
 
+/** Distance over the ground in km, between two places in radians. */
+function groundDistance(a, b) {
+  const h = Math.sin((b.latitude - a.latitude) / 2) ** 2
+    + Math.cos(a.latitude) * Math.cos(b.latitude) * Math.sin((b.longitude - a.longitude) / 2) ** 2;
+  return 2 * EARTH_RADIUS * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** The overhead circle: [longitude, latitude] pairs in degrees, `km` away from a place. */
+export function groundCircle(place, km, points = 120) {
+  const { latitude, longitude } = siteFrom(place);
+  const far = km / EARTH_RADIUS;
+  return Array.from({ length: points }, (_, i) => {
+    const direction = i / points * 2 * Math.PI;
+    const lat = Math.asin(Math.sin(latitude) * Math.cos(far) + Math.cos(latitude) * Math.sin(far) * Math.cos(direction));
+    const lon = longitude + Math.atan2(Math.sin(direction) * Math.sin(far) * Math.cos(latitude), Math.cos(far) - Math.sin(latitude) * Math.sin(lat));
+    return [((lon / DEG + 540) % 360) - 180, lat / DEG];
+  });
+}
+
 const elevation = (site, position) => sgp4.ecfToLookAngles(site, position).elevation / DEG;
 
 /** How far the Earth has turned, in radians. Turns pathAround() into Earth-fixed positions. */
@@ -47,7 +67,7 @@ export function pathAround(satrec, time, points = 240) {
 }
 
 /**
- * The pass circle: where on the ground a satellite is when it appears at `angle` degrees from a
+ * The comm pass circle: where on the ground a satellite is when it appears at `angle` degrees from a
  * place. `distance` is the satellite's distance from the Earth's center in km. Returns
  * [longitude, latitude] pairs in degrees, or null if it is too low to ever appear that high.
  */
@@ -79,9 +99,16 @@ export function passCircle(place, angle, distance, points = 120) {
 /** Average height in km, from how many times a day it goes around. */
 export const averageAltitude = (orbit) => Math.cbrt(398600.4418 * (DAY / 1000 / 2 / Math.PI / orbit.MEAN_MOTION) ** 2) - EARTH_RADIUS;
 
+/** Whether it stays over the same part of the Earth, from its average height. */
+export const isGeostationary = (altitude) => Math.abs(altitude - 35790) < 2500;
+
 /** About how far away on the ground, in km, a satellite is when it appears at `angle` degrees. */
 export const groundRadius = (angle, altitude) =>
   EARTH_RADIUS * (Math.acos(EARTH_RADIUS * Math.cos(angle * DEG) / (EARTH_RADIUS + altitude)) - angle * DEG);
+
+/** The opposite: the angle at which it appears from `km` away on the ground. */
+export const angleAt = (km, altitude) =>
+  Math.atan2(Math.cos(km / EARTH_RADIUS) - EARTH_RADIUS / (EARTH_RADIUS + altitude), Math.sin(km / EARTH_RADIUS)) / DEG;
 
 /** Look angles in degrees and km, for checking against other trackers. */
 export function lookAngles(orbit, place, time) {
@@ -131,6 +158,7 @@ export class Tracker {
       catalog_number: sat.catalog_number,
       overhead: false,
       in_comm_pass: false,
+      geostationary: false,
       stations: [],
       elevation_deg: null,
       latitude: null,
@@ -149,6 +177,7 @@ export class Tracker {
       c = {
         key,
         satrec: readOrbit(orbit),
+        geostationary: isGeostationary(averageAltitude(orbit)),
         home: siteFrom(settings.my_location),
         stations: rules.stations.map((st) => ({ name: st.name, site: siteFrom(st) })),
         passes: null,
@@ -162,9 +191,11 @@ export class Tracker {
     const el = elevation(c.home, position);
     const epoch = Date.parse(orbit.EPOCH + 'Z');
     out.no_data = false;
-    out.overhead = el >= rules.overhead_deg;
+    out.geostationary = c.geostationary;
+    out.overhead = groundDistance(c.home, ground) <= rules.overhead_km;
     out.stations = c.stations.filter((st) => elevation(st.site, position) >= rules.comm_deg).map((st) => st.name);
-    out.in_comm_pass = out.stations.length > 0;
+    const hasPasses = rules.comm_passes ?? !c.geostationary;
+    out.in_comm_pass = hasPasses && out.stations.length > 0;
     out.elevation_deg = Math.round(el * 10) / 10;
     out.latitude = Math.round(ground.latitude / DEG * 100) / 100;
     out.longitude = Math.round(ground.longitude / DEG * 100) / 100;
@@ -177,14 +208,18 @@ export class Tracker {
     if (!p || now < p.found_at || now - p.found_at > REDO_AFTER
       || passed(p.overhead.ends_at) || passed(p.overhead.next?.starts_at)
       || passed(p.comm.ends_at) || passed(p.comm.next?.starts_at)) {
-      const seen = (sites, angle) => (time) => {
+      const isOverhead = (time) => {
         const where = positionAt(c.satrec, time);
-        return !!where && sites.some((site) => elevation(site, where) >= angle);
+        return !!where && groundDistance(c.home, sgp4.eciToGeodetic(where, 0)) <= rules.overhead_km;
+      };
+      const isInView = (time) => {
+        const where = positionAt(c.satrec, time);
+        return !!where && c.stations.some((st) => elevation(st.site, where) >= rules.comm_deg);
       };
       c.passes = {
         found_at: now,
-        overhead: findPasses(seen([c.home], rules.overhead_deg), now),
-        comm: findPasses(seen(c.stations.map((st) => st.site), rules.comm_deg), now),
+        overhead: findPasses(isOverhead, now),
+        comm: hasPasses ? findPasses(isInView, now) : { ends_at: null, next: null },
       };
       const start = c.passes.comm.next?.starts_at;
       if (start) {

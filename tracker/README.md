@@ -1,12 +1,28 @@
 # Satellite Tracker
 
 A Windows app that shows your satellites on a 3D globe, which of them are overhead or in a comm pass,
-and when the next one is. It shares that with other devices on your home network. An installer comes in a
-later version.
+and when the next one is. It shares that with other devices on your home network.
 
-## Run it
+## Install it
 
-In PowerShell. After getting a new version, do step 2 again.
+1. On GitHub, open **Actions**, then **Tracker installer**, then the newest run with a green check. The
+   installer is at the bottom, under **Artifacts**. GitHub keeps it for 7 days. After that, **Run
+   workflow** makes a new one, which takes a few minutes.
+2. Quit the app if it's running from the code (right-click its icon by the clock), then run the
+   installer. Windows warns that the publisher is unknown, because the app isn't signed: choose **More
+   info**, then **Run anyway**.
+3. If Windows Firewall asks, allow it on **private networks**. Other devices need that to read the
+   status.
+
+The app now starts when you sign in to Windows, full screen, on the monitor it was on last. Both can
+be turned off in the settings. After a restart, Windows waits for you to sign in first.
+
+To get a newer version, do the same again. Your settings and orbits stay, also if you uninstall the app.
+
+## Run it from the code
+
+For trying changes. It uses the same settings as the installed app, so quit that one first. In
+PowerShell, and after getting a new version do step 2 again.
 
 1. Install Node.js once, then open a new PowerShell window:
 
@@ -24,9 +40,6 @@ In PowerShell. After getting a new version, do step 2 again.
 
    (`npm.cmd` rather than `npm`, because PowerShell may block scripts.)
 
-3. If Windows Firewall asks, allow it on **private networks**. Other devices need that to read the
-   status.
-
 Closing the window leaves the app running as an icon by the clock (it may be behind the `^` arrow).
 Right-click the icon to quit.
 
@@ -37,26 +50,40 @@ scroll to zoom. **Center** goes back.
 
 - **Orbits** are drawn as one trip around the Earth. Click a satellite, on the globe or in the list, to
   highlight it and see its details. Click it again in the list to let go.
-- **Circles** show where a satellite has to be above for a pass: amber for overhead, teal for comm. The
-  higher the satellite, the wider the circle. Faint ones are for the selected satellite, or the one with
-  the widest circle if none is selected. During a pass the circle is bright, with a line to the
-  satellite. The dot below the satellite is what has to be inside: the satellite itself is so high that
-  it can look as if it's outside.
+- **Circles** show where a satellite has to be above for a pass. The amber one around my location is for
+  overhead. The teal ones around the ground stations are for a comm pass: the higher the satellite, the
+  wider the circle. Faint ones are for the selected satellite, or the one with the widest circle if none
+  is selected. During a pass the circle is bright, with a line to the satellite. The dot below the
+  satellite is what has to be inside: the satellite itself is so high that it can look as if it's outside.
+- **High satellites**, such as geostationary ones, are higher than the view. They are drawn on the spot
+  right below them, without their orbit. Zoom out to see where they really are.
 - **Looking ahead**: click the bar at the bottom, or the "Next" line of a pass. Amber and teal marks on
   the bar are the next passes. 30× and 120× speed up time. **Now** goes back, and so does leaving it
   alone for 10 minutes. This only changes the window: other devices always get the present status.
+
+## On the wall
+
+**Wall mode** is in the settings, under **Wall and startup**. It fills the screen and keeps it from
+turning off. Ten seconds after the mouse stops, the controls go away and the view starts to circle slowly
+around my location, so that nothing burns in. Move the mouse to get the controls back. During the dimming
+hours the picture is darker until you move the mouse.
+
+F11 or the **Full screen** button turns full screen on and off, and Esc turns it off.
 
 ## Settings
 
 The **Settings** button opens them in their own window, so you can watch the globe change. Nothing
 changes until you press **Save**, and a bad value is pointed out instead of saved.
 
-- **Pass angles**: a satellite is overhead above the overhead angle, seen from my location. It is in a
-  comm pass above the comm pass angle, seen from one of its ground stations. The page shows how wide a
-  circle each angle makes.
+- **Passes**: a satellite is overhead when the spot right below it is within the overhead distance of my
+  location, however high it is. It is in a comm pass when it is above the comm pass angle, seen from one
+  of its ground stations.
+- **Geostationary satellites** never rise or set, so they have no comm passes and the list shows which
+  stations can always see them. Set **Comm passes** to Yes for a satellite or group to count them anyway,
+  or to No to leave out others. They are overhead only if the overhead distance reaches them.
 - **Satellites**: search [CelesTrak](https://celestrak.org) by part of a name or by catalog number, then
   press Add. Click a satellite to change it. Untick it to leave it out of everything without removing it.
-- **Groups**: satellites that share a look, angles or ground stations.
+- **Groups**: satellites that share a look, passes or ground stations.
 - **Look**: a symbol, a built-in 3D model or your own GLB (glTF 2) file. Add a file once and use it for any
   number of satellites. Models are drawn much larger than life, facing +Z with +Y away from the Earth.
 - **Orbit data, tests and sharing**: when orbits were downloaded, **Update now**, the test buttons and the
@@ -86,7 +113,7 @@ kept for 2 hours and used instead.
 | `overhead`, `in_comm_pass` | `true` if any satellite is, or during a test |
 | `test` | `true` while a test button's 30 seconds run |
 | `next_overhead`, `next_comm_pass` | `satellite`, `starts_at`, `ends_at`, and `station` for a comm pass. `null` if nothing is coming within 24 hours |
-| `satellites` | One entry each: `overhead`, `in_comm_pass`, `stations` that can see it now, `elevation_deg` from my location, position, and `orbit_time` (how fresh its data is) |
+| `satellites` | One entry each: `overhead`, `in_comm_pass`, `geostationary`, `stations` that can see it now, `elevation_deg` from my location, position, and `orbit_time` (how fresh its data is) |
 | `problems` | Anything the app is warning about |
 
 A test changes only the first three fields, not the satellite entries.
@@ -94,6 +121,8 @@ A test changes only the first three fields, not the satellite entries.
 ## Code
 
 `main.js` ties it together; its header lists the other files. `npm.cmd test` runs a few quick checks.
+GitHub builds the installer after every change here, and tries it on a Windows machine:
+`.github/workflows/installer.yml`. For a new version, change `version` in `package.json`.
 Look angles were compared with [Skyfield](https://rhodesmill.org/skyfield/) for five orbits and four places
 over 24 hours (2026-12-24): the largest difference was 0.003°.
 

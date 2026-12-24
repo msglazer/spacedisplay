@@ -35,7 +35,7 @@ aside { min-height: 0; height: 100vh; padding: 1.1rem 1rem; display: flex; flex-
 .more:not(:empty) { padding: 0 .4rem .6rem 1.8rem; color: var(--quiet); }
 
 /* The globe */
-main { min-width: 0; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; }
+main { min-width: 0; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto; position: relative; }
 #globe { min-height: 0; overflow: hidden; }
 #globe .cesium-widget, #globe canvas { width: 100%; height: 100%; display: block; }
 #globe p { padding: 2rem; }
@@ -46,3 +46,13 @@ main { min-width: 0; height: 100vh; display: grid; grid-template-rows: minmax(0,
 #timeline .cesium-timeline-bar { background: var(--panel); }
 #timeline .cesium-timeline-ticLabel { font-size: .8rem; color: var(--quiet); top: 0; }
 #timeline .cesium-timeline-ruler { font-size: .8rem; }
+#fullScreen { margin-left: auto; }
+
+/* Wall mode. The controls lie over the globe, so that it doesn't change size when they come and go. */
+.wall main { grid-template-rows: minmax(0, 1fr); }
+.wall #bar { position: absolute; inset: auto 0 0; background: var(--bg); }
+.wall #bar, .wall #settings { transition: opacity .4s, visibility .4s; }
+.wall.idle #bar, .wall.idle #settings { opacity: 0; visibility: hidden; }
+.idle, .idle * { cursor: none !important; }
+.idle aside { border-color: transparent; overflow: hidden; }
+#dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s; }

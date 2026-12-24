@@ -1,11 +1,12 @@
 // Fills in the panel and ties it to the globe. main.js sends the status once a second. While the
 // globe is looking ahead, the status for that time is worked out here instead, with the same code.
 import { groundRadius, Tracker } from '../orbits.js';
-import { lookFor, rulesFor } from '../rules.js';
+import { isNight, lookFor, rulesFor } from '../rules.js';
 import { Globe } from './globe.js';
 
 const $ = (id) => document.getElementById(id);
 const BACK_AFTER = 10 * 60 * 1000; // looking ahead ends when nobody has touched anything for this long
+const HIDE_AFTER = 10 * 1000;      // in wall mode, the controls go away this long after the mouse stops
 const app = window.tracker;
 const ahead = new Tracker();
 let config = null, latest = null, globe = null, selected = null, touched = Date.now();
@@ -53,7 +54,7 @@ function showPass(id, now, active, endOf, next, testing, nothing) {
   button.dataset.starts = next?.starts_at ?? '';
 }
 
-const within = (angle, altitude) => `within ${(Math.round(groundRadius(angle, altitude) / 10) * 10).toLocaleString()} km`;
+const km = (n) => `${n.toLocaleString()} km`;
 
 /** Updates a satellite's entry in the list. The button itself stays, or a click could miss it. */
 function fillSatellite(li, s, now, notFound) {
@@ -70,7 +71,9 @@ function fillSatellite(li, s, now, notFound) {
     if (s.overhead) state.append(element('span', 'Overhead', 'isOverhead'));
     if (s.overhead && s.in_comm_pass) state.append(' · ');
     if (s.in_comm_pass) state.append(element('span', `Comm pass: ${s.stations.join(', ')}`, 'isComm'));
-    if (!state.childNodes.length) state.textContent = s.elevation_deg > 0 ? 'Above the horizon' : 'Below the horizon';
+    if (!state.childNodes.length) {
+      state.textContent = s.geostationary && s.stations.length ? `Always in view of ${s.stations.join(', ')}` : s.elevation_deg > 0 ? 'Above the horizon' : 'Below the horizon';
+    }
   }
   button.replaceChildren(swatch, element('b', s.name), element('span', s.no_data ? '' : `${s.elevation_deg.toFixed(1)}°`), state);
 
@@ -79,11 +82,13 @@ function fillSatellite(li, s, now, notFound) {
   if (s.catalog_number === selected && sat && !s.no_data) {
     const { my_location: home } = config.settings;
     const rules = rulesFor(sat, config.settings);
+    const reach = km(Math.round(groundRadius(rules.comm_deg, s.altitude_km) / 10) * 10);
     lines.push(...[
       `${Math.abs(s.elevation_deg).toFixed(1)}° ${s.elevation_deg < 0 ? 'below' : 'above'} the horizon at ${home.name}`,
       `${s.altitude_km.toLocaleString()} km high, orbit data from ${dayAndTime(s.orbit_time)}`,
-      `Overhead above ${rules.overhead_deg}°: ${within(rules.overhead_deg, s.altitude_km)} of ${home.name}`,
-      rules.stations.length ? `Comm pass above ${rules.comm_deg}°: ${within(rules.comm_deg, s.altitude_km)} of a ground station` : 'No ground stations',
+      `Overhead within ${km(rules.overhead_km)} of ${home.name}`,
+      !(rules.comm_passes ?? !s.geostationary) ? `No comm passes${rules.comm_passes === null ? ', because it is geostationary' : ''}`
+        : rules.stations.length ? `Comm pass above ${rules.comm_deg}°: within ${reach} of a ground station` : 'No ground stations',
     ].map((line) => element('p', line)));
   }
   more.replaceChildren(...lines);
@@ -139,9 +144,32 @@ function select(number) {
 
 try {
   globe = new Globe($('globe'), $('timeline'), select);
+  // A graphics driver that restarts takes the globe with it, so start again.
+  const startAgain = () => setTimeout(() => location.reload(), 10000);
+  globe.widget.canvas.addEventListener('webglcontextlost', startAgain);
+  globe.scene.renderError.addEventListener(startAgain);
 } catch (error) {
   $('globe').replaceChildren(element('p', `The globe can't be shown on this computer (${error.message}). The list still works.`, 'warn'));
   $('controls').hidden = $('timeline').hidden = true;
+}
+
+/** Wall mode: hides the controls, dims at night and moves everything a little. Called once a second. */
+function useWallMode() {
+  const { wall_mode: on, night_brightness: brightness } = config.settings;
+  const unused = Date.now() - touched;
+  const idle = on && unused > HIDE_AFTER;
+  if (!idle && document.body.classList.contains('idle') && globe?.centered) globe.center();
+  document.body.classList.toggle('wall', on);
+  document.body.classList.toggle('idle', idle);
+  $('dim').style.opacity = idle && isNight(config.settings, Date.now()) ? 1 - brightness / 100 : 0;
+  const turn = Date.now() / (30 * 60 * 1000) * 2 * Math.PI;
+  document.querySelector('aside').style.transform = idle ? `translate(${(4 * Math.sin(turn)).toFixed(1)}px, ${(4 + 4 * Math.cos(turn)).toFixed(1)}px)` : '';
+  if (!idle || !globe) return;
+  if (unused > BACK_AFTER) {
+    if (selected !== null) select(null);
+    if (!globe.centered) globe.center();
+  }
+  globe.drift(Math.min(1, (unused - HIDE_AFTER) / 60000)); // starts slowly
 }
 
 app.onConfig((c) => {
@@ -155,10 +183,17 @@ app.onStatus((s) => {
   $('problems').replaceChildren(...s.problems.map((p) => element('p', p)));
   if (globe && !globe.live && (Date.now() - touched > BACK_AFTER || globe.time < Date.now() - 60000 || globe.time > Date.now() + 25 * 3600e3)) globe.backToNow();
   if (!globe || globe.live) refresh();
+  if (config) useWallMode();
 });
 setInterval(() => { if (globe && !globe.live) refresh(); }, 500);
 
-for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) document.addEventListener(type, () => { touched = Date.now(); }, { passive: true });
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+  document.addEventListener(type, (event) => {
+    if (type === 'pointermove' && !event.movementX && !event.movementY) return;
+    touched = Date.now();
+    if (document.body.classList.contains('idle')) useWallMode();
+  }, { passive: true });
+}
 $('satellites').addEventListener('click', (event) => {
   const number = event.target.closest('[data-number]')?.dataset.number;
   if (number) select(Number(number));
@@ -172,4 +207,5 @@ $('speeds').addEventListener('click', (event) => {
 for (const button of document.querySelectorAll('.next')) {
   button.addEventListener('click', () => { globe.goTo(Date.parse(button.dataset.starts) + 1000); globe.play(1); refresh(); });
 }
+$('fullScreen').addEventListener('click', () => app.fullScreen());
 $('settings').addEventListener('click', () => app.openSettings());
