@@ -3,6 +3,7 @@ secrets.h
 
 # Build output
 build/
+dist/
 *.hex
 *.bin
 *.elf

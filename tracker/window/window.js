@@ -1,11 +1,12 @@
 // Fills in the panel and ties it to the globe. main.js sends the status once a second. While the
 // globe is looking ahead, the status for that time is worked out here instead, with the same code.
 import { groundRadius, Tracker } from '../orbits.js';
-import { lookFor, rulesFor } from '../rules.js';
+import { isNight, lookFor, rulesFor } from '../rules.js';
 import { Globe } from './globe.js';
 
 const $ = (id) => document.getElementById(id);
 const BACK_AFTER = 10 * 60 * 1000; // looking ahead ends when nobody has touched anything for this long
+const HIDE_AFTER = 10 * 1000;      // in wall mode, the controls go away this long after the mouse stops
 const app = window.tracker;
 const ahead = new Tracker();
 let config = null, latest = null, globe = null, selected = null, touched = Date.now();
@@ -139,9 +140,32 @@ function select(number) {
 
 try {
   globe = new Globe($('globe'), $('timeline'), select);
+  // A graphics driver that restarts takes the globe with it, so start again.
+  const startAgain = () => setTimeout(() => location.reload(), 10000);
+  globe.widget.canvas.addEventListener('webglcontextlost', startAgain);
+  globe.scene.renderError.addEventListener(startAgain);
 } catch (error) {
   $('globe').replaceChildren(element('p', `The globe can't be shown on this computer (${error.message}). The list still works.`, 'warn'));
   $('controls').hidden = $('timeline').hidden = true;
+}
+
+/** Wall mode: hides the controls, dims at night and moves everything a little. Called once a second. */
+function useWallMode() {
+  const { wall_mode: on, night_brightness: brightness } = config.settings;
+  const unused = Date.now() - touched;
+  const idle = on && unused > HIDE_AFTER;
+  if (!idle && document.body.classList.contains('idle') && globe?.centered) globe.center();
+  document.body.classList.toggle('wall', on);
+  document.body.classList.toggle('idle', idle);
+  $('dim').style.opacity = idle && isNight(config.settings, Date.now()) ? 1 - brightness / 100 : 0;
+  const turn = Date.now() / (30 * 60 * 1000) * 2 * Math.PI;
+  document.querySelector('aside').style.transform = idle ? `translate(${(4 * Math.sin(turn)).toFixed(1)}px, ${(4 + 4 * Math.cos(turn)).toFixed(1)}px)` : '';
+  if (!idle || !globe) return;
+  if (unused > BACK_AFTER) {
+    if (selected !== null) select(null);
+    if (!globe.centered) globe.center();
+  }
+  globe.drift(Math.min(1, (unused - HIDE_AFTER) / 60000)); // starts slowly
 }
 
 app.onConfig((c) => {
@@ -155,10 +179,17 @@ app.onStatus((s) => {
   $('problems').replaceChildren(...s.problems.map((p) => element('p', p)));
   if (globe && !globe.live && (Date.now() - touched > BACK_AFTER || globe.time < Date.now() - 60000 || globe.time > Date.now() + 25 * 3600e3)) globe.backToNow();
   if (!globe || globe.live) refresh();
+  if (config) useWallMode();
 });
 setInterval(() => { if (globe && !globe.live) refresh(); }, 500);
 
-for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) document.addEventListener(type, () => { touched = Date.now(); }, { passive: true });
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+  document.addEventListener(type, (event) => {
+    if (type === 'pointermove' && !event.movementX && !event.movementY) return;
+    touched = Date.now();
+    if (document.body.classList.contains('idle')) useWallMode();
+  }, { passive: true });
+}
 $('satellites').addEventListener('click', (event) => {
   const number = event.target.closest('[data-number]')?.dataset.number;
   if (number) select(Number(number));
@@ -172,4 +203,5 @@ $('speeds').addEventListener('click', (event) => {
 for (const button of document.querySelectorAll('.next')) {
   button.addEventListener('click', () => { globe.goTo(Date.parse(button.dataset.starts) + 1000); globe.play(1); refresh(); });
 }
+$('fullScreen').addEventListener('click', () => app.fullScreen());
 $('settings').addEventListener('click', () => app.openSettings());

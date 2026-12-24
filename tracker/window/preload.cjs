@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('tracker', {
   onStatus: (show) => ipcRenderer.on('status', (event, status) => show(status)),
   // Main window
   onConfig: (use) => ipcRenderer.on('config', (event, config) => use(config)),
+  fullScreen: () => ipcRenderer.send('full-screen'),
   openSettings: () => ipcRenderer.send('open-settings'),
   // Settings page
   updateNow: () => ipcRenderer.send('update-now'),

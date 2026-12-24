@@ -17,6 +17,7 @@
   <a href="#groups">Groups</a>
   <a href="#stations">Ground stations</a>
   <a href="#models">3D models</a>
+  <a href="#wall">Wall and startup</a>
   <a href="#orbits">Orbit data</a>
   <a href="#tests">Tests</a>
   <a href="#sharing">Sharing</a>
@@ -70,6 +71,12 @@
     <p id="modelProblem" class="warn" role="status"></p>
   </section>
 
+  <section id="wall">
+    <h1>Wall and startup</h1>
+    <p class="quiet">Wall mode fills the screen, hides the controls until you move the mouse, keeps the screen on, and lets the picture drift slowly so that nothing burns in.</p>
+    <div id="wallFields" class="fields"></div>
+  </section>
+
   <section id="orbits">
     <h1>Orbit data</h1>
     <div id="updateFields" class="fields"></div>
@@ -94,7 +101,7 @@
   <section id="about">
     <h1>File and credits</h1>
     <p><button id="openFile" type="button">Open settings file</button> <span class="quiet">To back it up, or edit it by hand.</span></p>
-    <p class="quiet">Orbits from CelesTrak. Earth pictures from NASA. Globe by CesiumJS.</p>
+    <p class="quiet">Orbits from CelesTrak. Earth pictures from NASA. Globe by CesiumJS. <span id="version"></span></p>
   </section>
 </main>
 

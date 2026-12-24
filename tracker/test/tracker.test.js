@@ -6,7 +6,7 @@ import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
 import { lookAngles, passCircle, positionAt, readOrbit, Tracker } from '../orbits.js';
-import { lookFor, rulesFor } from '../rules.js';
+import { isNight, lookFor, rulesFor } from '../rules.js';
 import { checkSettings, EXAMPLE, Settings } from '../settings.js';
 
 const LANDSAT8 = `OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT
@@ -164,6 +164,20 @@ test('the settings page saves good settings, and nothing else', () => {
   assert.equal(new Settings(folder).current.comm_deg, 12);
   assert.match(s.save({ ...EXAMPLE, comm_deg: 13 }, opened), /changed by something else/);
   assert.equal(new Settings(folder).current.comm_deg, 12);
+});
+
+test('a settings file from an older version still works', () => {
+  const { wall_mode, dim_from, dim_until, ...older } = EXAMPLE;
+  fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ ...older, overhead_deg: 41 }));
+  const s = new Settings(folder);
+  assert.equal(s.problem, null);
+  assert.deepEqual([s.current.overhead_deg, s.current.wall_mode, s.current.dim_from], [41, false, '22:00']);
+});
+
+test('dimming hours can run past midnight', () => {
+  const at = (hours, minutes, dim_from, dim_until) => isNight({ dim_from, dim_until }, new Date(2026, 11, 24, hours, minutes));
+  assert.deepEqual([at(21, 59, '22:00', '07:00'), at(22, 0, '22:00', '07:00'), at(6, 59, '22:00', '07:00'), at(7, 0, '22:00', '07:00')], [false, true, true, false]);
+  assert.deepEqual([at(0, 30, '01:00', '05:00'), at(3, 0, '01:00', '05:00'), at(3, 0, '07:00', '07:00')], [false, true, false]);
 });
 
 test('a broken settings file is reported and the last good one is used', () => {

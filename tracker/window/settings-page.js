@@ -42,6 +42,12 @@ function toSettings(d) {
     comm_deg: d.comm_deg,
     daily_update: d.daily_update,
     port: d.port,
+    start_with_windows: d.start_with_windows,
+    full_screen: d.full_screen,
+    wall_mode: d.wall_mode,
+    dim_from: d.dim_from,
+    dim_until: d.dim_until,
+    night_brightness: d.night_brightness,
     my_location: place(d.my_location),
     stations: d.stations.map(place),
     groups: d.groups.map((g) => ({ name: g.name, ...shared(g) })),
@@ -110,6 +116,16 @@ function nameField(item, all) {
 function numberField(label, item, key, { min, max, step = 'any', required = true, placeholder, ...rest }) {
   const input = h('input', { type: 'number', min, max, step, required, oninput: () => { item[key] = input.value === '' ? undefined : input.valueAsNumber; changed(); } });
   return field(label, input, { value: () => item[key], sync: () => { input.placeholder = placeholder?.() ?? ''; }, ...rest });
+}
+
+function timeField(label, key, note) {
+  const input = h('input', { type: 'time', required: true, oninput: () => { draft[key] = input.value; changed(); } });
+  return field(label, input, { value: () => draft[key], note });
+}
+
+function yesNoField(label, key, note = '') {
+  const input = h('input', { type: 'checkbox', onchange: () => { draft[key] = input.checked; changed(); } });
+  return withSync(h('div', { className: 'field' }, h('label', {}, h('span', { textContent: label }), input), h('small', { textContent: note })), () => { input.checked = draft[key]; });
 }
 
 function placeFields(place) {
@@ -421,11 +437,18 @@ function show(loaded) {
   $('problem').hidden = !loaded.problem;
   $('problem').textContent = `${loaded.problem} Saving here replaces the file.`;
 
-  const time = h('input', { type: 'time', required: true, oninput: () => { draft.daily_update = time.value; changed(); } });
   $('locationFields').replaceChildren(nameField(draft.my_location, () => []), ...placeFields(draft.my_location));
   $('angleFields').replaceChildren(angleField('Overhead angle', draft, 'overhead_deg'), angleField('Comm pass angle', draft, 'comm_deg'));
-  $('updateFields').replaceChildren(field('Daily update', time, { value: () => draft.daily_update }));
+  $('updateFields').replaceChildren(timeField('Daily update', 'daily_update'));
   $('sharingFields').replaceChildren(numberField('Port', draft, 'port', { min: 1024, max: 65535, step: 1, note: () => 'Change it only if another program uses this one.' }));
+  $('wallFields').replaceChildren(
+    yesNoField('Wall mode', 'wall_mode'),
+    timeField('Dim from', 'dim_from', () => 'Only in wall mode, while the mouse is still'),
+    timeField('Dim until', 'dim_until'),
+    numberField('Night brightness', draft, 'night_brightness', { min: 5, max: 100, note: () => 'Percent. 100 is not dimmed.' }),
+    yesNoField('Start with Windows', 'start_with_windows', loaded.installed ? 'Once you have signed in' : 'Only for the installed app, not with npm start'),
+    yesNoField('Then full screen', 'full_screen', 'F11 also turns full screen on and off, and Esc turns it off'));
+  $('version').textContent = `Version ${loaded.version}.`;
   $('satelliteList').replaceChildren(...draft.satellites.map(satelliteRow));
   $('groupList').replaceChildren(...draft.groups.map(groupRow));
   $('stationList').replaceChildren(...draft.stations.map(stationRow));

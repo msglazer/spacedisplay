@@ -1,0 +1,57 @@
+# Builds the tracker's Windows installer, and tries it on this machine. The installer is at the bottom of
+# the run's page, under Artifacts.
+name: Tracker installer
+
+on:
+  pull_request:
+    paths: [tracker/**, .github/workflows/installer.yml]
+  push:
+    branches: [main]
+    paths: [tracker/**, .github/workflows/installer.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Windows installer
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tracker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run installer
+      # Installs and starts it, then installs over the running app. It has no satellites, so that it
+      # doesn't ask CelesTrak for anything, and its own port, which shows that the settings are kept.
+      # Without the globe: there is no graphics card here, so drawing it would slow everything down.
+      - name: Try it
+        run: |
+          $setup = (Get-Item dist/*Setup*.exe).FullName
+          $data = "$env:APPDATA/Satellite Tracker"
+          New-Item -ItemType Directory $data | Out-Null
+          node -e "import('./settings.js').then(({ EXAMPLE }) => console.log(JSON.stringify({ ...EXAMPLE, satellites: [], port: 8790 })))" | Set-Content "$data/settings.json"
+          foreach ($time in 'first', 'second') {
+            Start-Process $setup /S -Wait
+            Start-Process "$env:LOCALAPPDATA/Programs/satellite-tracker/Satellite Tracker.exe" '--disable-gpu --disable-software-rasterizer'
+            curl.exe --silent --show-error --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8790/api/status
+            if ($LASTEXITCODE) { throw "No answer after the $time install" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: tracker/dist/*Setup*.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

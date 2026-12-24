@@ -14,6 +14,7 @@ import { lookFor, MODELS, rulesFor } from '../rules.js';
 
 const C = Cesium;
 const OVERHEAD = '#ffc35c', COMM = '#5fd6c4', PLACE = '#ffffff';
+const DRIFT = 4, DRIFT_TIME = 20 * 60 * 1000; // degrees around my location, and how long one round takes
 const FILL = 0.8; // how much of the view's height or width the Earth takes up
 const meters = (p) => new C.Cartesian3(p.x * 1000, p.y * 1000, p.z * 1000);
 const lonLat = (p) => { const c = C.Cartographic.fromCartesian(p); return [c.longitude, c.latitude]; };
@@ -149,16 +150,30 @@ export class Globe {
     this.timeline.zoomTo(C.JulianDate.fromDate(new Date(now)), C.JulianDate.fromDate(new Date(now + 24 * 3600e3)));
   }
 
+  /** Wall mode: the view circles slowly around my location, so that nothing stays in one spot. `size` is 0 to 1. */
+  drift(size) {
+    if (!this.settings || !this.centered) return;
+    const { latitude, longitude } = this.settings.my_location;
+    const turn = Date.now() / DRIFT_TIME * 2 * Math.PI;
+    const lat = Math.max(-89, Math.min(89, latitude + size * DRIFT * Math.cos(turn)));
+    const lon = longitude + size * DRIFT * Math.sin(turn) / Math.max(0.1, Math.cos(latitude * Math.PI / 180));
+    this.camera.setView({ destination: C.Cartesian3.fromDegrees(lon, lat, this.homeHeight()) });
+  }
+
   center(seconds = 0.8) {
     if (!this.settings) return;
     const { latitude, longitude } = this.settings.my_location;
+    this.camera.flyTo({ destination: C.Cartesian3.fromDegrees(longitude, latitude, this.homeHeight()), duration: seconds });
+    this.centered = true;
+  }
+
+  /** How high the view has to be for the Earth to fill the window. */
+  homeHeight() {
     const { fov, aspectRatio } = this.camera.frustum; // fov is for the longer side
     const wide = Math.tan(fov / 2);
     const smaller = Math.atan(aspectRatio > 1 ? wide / aspectRatio : wide * aspectRatio);
     const R = 6378137;
-    const height = R / Math.sin(Math.atan(Math.tan(smaller) * FILL)) - R;
-    this.camera.flyTo({ destination: C.Cartesian3.fromDegrees(longitude, latitude, height), duration: seconds });
-    this.centered = true;
+    return R / Math.sin(Math.atan(Math.tan(smaller) * FILL)) - R;
   }
 
   /** `orbits` is catalog number -> orbit data. Satellites with a bad model get their symbol instead. */

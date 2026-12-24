@@ -1,7 +1,7 @@
 {
   "name": "satellite-tracker",
   "productName": "Satellite Tracker",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Shows which of your satellites are overhead or in a comm pass",
   "license": "UNLICENSED",
   "private": true,
@@ -9,13 +9,43 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test"
+    "test": "node --test",
+    "installer": "electron-builder --win --publish never"
   },
   "dependencies": {
-    "cesium": "1.148.1",
     "satellite.js": "7.2.0"
   },
   "devDependencies": {
-    "electron": "45.8.2"
+    "cesium": "1.148.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "spacedisplay.satellite-tracker",
+    "files": [
+      "*.js",
+      "icon.png",
+      "models/*.glb",
+      "window/**",
+      {
+        "from": "node_modules/cesium",
+        "to": "node_modules/cesium",
+        "filter": [
+          "Build/Cesium/**",
+          "LICENSE.md",
+          "ThirdParty.json"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "artifactName": "Satellite-Tracker-Setup-${version}.exe"
+    }
   }
 }

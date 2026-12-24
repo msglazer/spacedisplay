@@ -1,12 +1,28 @@
 # Satellite Tracker
 
 A Windows app that shows your satellites on a 3D globe, which of them are overhead or in a comm pass,
-and when the next one is. It shares that with other devices on your home network. An installer comes in a
-later version.
+and when the next one is. It shares that with other devices on your home network.
 
-## Run it
+## Install it
 
-In PowerShell. After getting a new version, do step 2 again.
+1. On GitHub, open **Actions**, then **Tracker installer**, then the newest run with a green check. The
+   installer is at the bottom, under **Artifacts**. GitHub keeps it for 7 days. After that, **Run
+   workflow** makes a new one, which takes a few minutes.
+2. Quit the app if it's running from the code (right-click its icon by the clock), then run the
+   installer. Windows warns that the publisher is unknown, because the app isn't signed: choose **More
+   info**, then **Run anyway**.
+3. If Windows Firewall asks, allow it on **private networks**. Other devices need that to read the
+   status.
+
+The app now starts when you sign in to Windows, full screen, on the monitor it was on last. Both can
+be turned off in the settings. After a restart, Windows waits for you to sign in first.
+
+To get a newer version, do the same again. Your settings and orbits stay, also if you uninstall the app.
+
+## Run it from the code
+
+For trying changes. It uses the same settings as the installed app, so quit that one first. In
+PowerShell, and after getting a new version do step 2 again.
 
 1. Install Node.js once, then open a new PowerShell window:
 
@@ -23,9 +39,6 @@ In PowerShell. After getting a new version, do step 2 again.
    ```
 
    (`npm.cmd` rather than `npm`, because PowerShell may block scripts.)
-
-3. If Windows Firewall asks, allow it on **private networks**. Other devices need that to read the
-   status.
 
 Closing the window leaves the app running as an icon by the clock (it may be behind the `^` arrow).
 Right-click the icon to quit.
@@ -45,6 +58,15 @@ scroll to zoom. **Center** goes back.
 - **Looking ahead**: click the bar at the bottom, or the "Next" line of a pass. Amber and teal marks on
   the bar are the next passes. 30× and 120× speed up time. **Now** goes back, and so does leaving it
   alone for 10 minutes. This only changes the window: other devices always get the present status.
+
+## On the wall
+
+**Wall mode** is in the settings, under **Wall and startup**. It fills the screen and keeps it from
+turning off. Ten seconds after the mouse stops, the controls go away and the view starts to circle slowly
+around my location, so that nothing burns in. Move the mouse to get the controls back. During the dimming
+hours the picture is darker until you move the mouse.
+
+F11 or the **Full screen** button turns full screen on and off, and Esc turns it off.
 
 ## Settings
 
@@ -94,6 +116,8 @@ A test changes only the first three fields, not the satellite entries.
 ## Code
 
 `main.js` ties it together; its header lists the other files. `npm.cmd test` runs a few quick checks.
+GitHub builds the installer after every change here, and tries it on a Windows machine:
+`.github/workflows/installer.yml`. For a new version, change `version` in `package.json`.
 Look angles were compared with [Skyfield](https://rhodesmill.org/skyfield/) for five orbits and four places
 over 24 hours (2026-12-24): the largest difference was 0.003°.
 
