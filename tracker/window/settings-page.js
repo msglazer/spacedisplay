@@ -122,6 +122,13 @@ function numberField(label, item, key, { min, max, step = 'any', required = true
   return field(label, input, { value: () => item[key], sync: () => { input.placeholder = placeholder?.() ?? ''; }, ...rest });
 }
 
+/** Takes spaces around pasted text out of the input too, or it would be refused. */
+function trimmed(input) {
+  const text = input.value.trim();
+  if (text !== input.value) input.value = text;
+  return text;
+}
+
 function timeField(label, key, note) {
   const input = h('input', { type: 'time', required: true, oninput: () => { draft[key] = input.value; changed(); } });
   return field(label, input, { value: () => draft[key], note });
@@ -488,11 +495,11 @@ function show(loaded) {
     numberField('Night brightness', draft, 'night_brightness', { min: 5, max: 100, note: () => 'Percent. 100 is not dimmed.' }),
     yesNoField('Start with Windows', 'start_with_windows', loaded.installed ? 'Once you have signed in' : 'Only for the installed app, not with npm start'),
     yesNoField('Then full screen', 'full_screen', 'F11 also turns full screen on and off, and Esc turns it off'));
-  const address = h('input', { type: 'text', required: true, pattern: '[\\w.\\-]+(:\\d{1,5})?', title: 'An address such as 192.168.1.21 or spacedisplay.local', spellcheck: false, oninput: () => { draft.board_address = address.value.trim(); changed(); } });
+  const address = h('input', { type: 'text', required: true, pattern: '[\\w.\\-]+(:\\d{1,5})?', title: 'An address such as 192.168.1.21 or spacedisplay.local', spellcheck: false, oninput: () => { draft.board_address = trimmed(address); changed(); } });
   $('boardFields').replaceChildren(
     yesNoField('Overhead LED', 'led_signal', 'Lights while a satellite is overhead'),
     field('Board address', address, { value: () => draft.board_address, note: () => 'The same one as on the control page' }));
-  const token = h('input', { type: 'password', pattern: '[\\w.\\-]+', title: 'A token has letters, digits, dots, dashes and underscores', autocomplete: 'off', spellcheck: false, oninput: () => { draft.cesium_token = token.value.trim(); changed(); } });
+  const token = h('input', { type: 'password', pattern: '[\\w.\\-]+', title: 'A token has letters, digits, dots, dashes and underscores', autocomplete: 'off', spellcheck: false, oninput: () => { draft.cesium_token = trimmed(token); changed(); } });
   $('earthFields').replaceChildren(field('Cesium token', token, { value: () => draft.cesium_token, note: () => 'Leave it empty to use only the built-in picture' }));
   $('version').textContent = `Version ${loaded.version}.`;
   $('satelliteList').replaceChildren(...draft.satellites.map(satelliteRow));

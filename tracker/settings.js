@@ -102,7 +102,7 @@ export function checkSettings(s) {
   if (!Number.isInteger(s.port)) fail('port should be a whole number');
   text(s.board_address, 'board_address');
   if (!/^[\w.-]+(:\d{1,5})?$/.test(s.board_address)) fail('board_address should be an address such as "192.168.1.21" or "spacedisplay.local"');
-  // The message is shown to other devices too, so it must not repeat the token.
+  // The message is shown on the screen, so it must not repeat the token.
   if (typeof s.cesium_token !== 'string' || !/^[\w.-]*$/.test(s.cesium_token)) fail('cesium_token should be an access token from ion.cesium.com, or "" for none');
   place(s.my_location, 'my_location');
 

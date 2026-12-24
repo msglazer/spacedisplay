@@ -230,7 +230,7 @@ test('the settings page saves good settings, and nothing else', () => {
   assert.equal(new Settings(folder).current.comm_deg, 12);
 });
 
-test('a wrong Cesium token is refused without repeating it, because other devices see that message', () => {
+test('a wrong Cesium token is refused without repeating it, because that message is on the screen', () => {
   assert.equal(checkSettings({ ...EXAMPLE, cesium_token: 'eyJh.eyJq-_.x' }).cesium_token, 'eyJh.eyJq-_.x');
   assert.throws(() => checkSettings({ ...EXAMPLE, cesium_token: 'secret token' }), (error) => /cesium_token/.test(error.message) && !/secret/.test(error.message));
 });
