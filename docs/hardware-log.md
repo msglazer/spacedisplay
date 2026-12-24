@@ -8,7 +8,7 @@ from the project notes, so paths and commands are as they were at the time.
   at boot. UART link to the ESP32 works on hardware (`GET` and `PING` answered).
 - ESP32 sketch: uploaded over USB and boots (esp32 core 4.0.0). Teensy link and USB console
   work. Joined Wi-Fi through the setup portal. API tested by IP: status, counts, inc, dec, set,
-  reset and a 400 on bad input all work. OTA works: 0.2.0 uploaded by IP from SSID B on
+  reset and a 400 on bad input all work. OTA works: 0.2.0 uploaded by IP on
   2026-12-17 (`arduino-cli upload -p 192.168.1.21 --protocol network`, full FQBN; it prompts
   for the OTA password, which the user types). 0.2.0 with the 16 MB layout: flash 1,170,900 of
   3,145,728 bytes (37%), global variables 55,884 bytes (17%). The default 4 MB layout would be 89% full.
@@ -46,13 +46,10 @@ from the project notes, so paths and commands are as they were at the time.
 - Not yet on the boards: the overhead LED (Teensy 0.5.0, ESP32 0.6.0). Checked on a PC only. To do: set `PIN_LED`
   (`hardware/pin-map.md`), install both versions, press **Test overhead** in the tracker's settings, then quit
   the tracker during a test and check that the LED goes off within 30 s.
-- **Network (UniFi, audited 2026-12-17):** UCG Max gateway at 192.168.1.1 + U7 Lite AP. Both
-  SSIDs are on the one flat LAN 192.168.1.0/24 ("A" = 2.4 GHz only, "B" = 5 GHz only). Client
-  isolation, multicast filtering and IGMP snooping are all **off**, so they were not the cause.
-  - Cause found: the U7 Lite had stopped delivering broadcast/multicast to 2.4 GHz clients on
-    "A" (after about 3 days up). Turning off group rekey on "A" did not help (left off, was
-    3600 s). Restarting the AP fixed it: `spacedisplay.local` and multicast from SSID B 5/5
-    after the restart. If it comes back, try Multicast to Unicast + Proxy ARP on "A".
+- Not yet on the boards: the setup hotspot asks for `PORTAL_PASSWORD` (ESP32 0.6.2). To do: type `wifireset` on
+  the USB console and check that the hotspot asks for it.
+- **Network (2026-12-17):** `spacedisplay.local` stopped working because the Wi-Fi access point no longer
+  delivered broadcast/multicast. Restarting the access point fixed it.
   - The ESP32 did not rejoin Wi-Fi after the AP restart (sketch 0.1.0 relied only on
     `setAutoReconnect`); 0.2.0 adds a retry/restart watchdog, see the sketch header.
   - Watchdog tested 2026-12-17 (AP restart, USB console logged): disconnect reasons 3 then
@@ -60,13 +57,11 @@ from the project notes, so paths and commands are as they were at the time.
     0.1.0) until the watchdog's `WiFi.reconnect()`; then core retries every ~2.5 s (201 =
     AP not found) and it rejoined after 80 s without restarting. The 60 s nudge logged a
     harmless "sta is connecting" error.
-  - Reaching the ESP32 from a laptop on SSID A works since the AP fix (API by IP and by name).
   - Windows ping counts "Destination host unreachable" as a reply; check for `TTL=`.
 
 ## Next steps
 
-1. 192.168.1.21 is reserved for the ESP32 (MAC 34:98:7a:4c:b3:c0) in UniFi since 2026-12-17;
-   confirmed: it got .21 after a reboot. Always build with `--profile esp32`, OTA builds included: the
+1. The ESP32 has a reserved address in the router. Always build with `--profile esp32`, OTA builds included: the
    core defaults to 4 MB, and the two flash options in `sketch.yaml` together give two 3 MB OTA app
    slots + 9.9 MB FATFS. OTA can't change the layout. `OTA_PASSWORD` is in `secrets.h` (not in git); don't print it.
 2. Teensy updates: `tools\teensy_update_wifi.ps1` (user types the password). Bump `FW_VERSION` each release.

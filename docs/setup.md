@@ -23,8 +23,9 @@ run start to finish on a clean Windows PC. Correct them here if something differ
    cd spacedisplay
    ```
 
-3. Create `secrets.h` and set `OTA_PASSWORD` in it. If the ESP32 is already running, use the
-   password it has now, because Wi-Fi updates ask for it. Never commit `secrets.h`.
+3. Create `secrets.h` and set both passwords in it. If the ESP32 is already running, use the
+   `OTA_PASSWORD` it has now, because Wi-Fi updates ask for it. `PORTAL_PASSWORD` is for the Wi-Fi
+   setup hotspot (8 to 63 characters). Never commit `secrets.h`.
 
    ```
    copy firmware\esp32\SpaceDisplay_ESP32\secrets.example.h firmware\esp32\SpaceDisplay_ESP32\secrets.h
@@ -98,8 +99,8 @@ arduino-cli compile --profile esp32 --upload -p <port> firmware/esp32/SpaceDispl
   the Teensy update feature needs.
 - A full build took 13–23 minutes on the laptop. Keep it awake.
 
-First start: join the `SpaceDisplay-Setup` hotspot and pick your Wi-Fi network. Then
-`http://spacedisplay.local/api/status` should answer.
+First start: join the `SpaceDisplay-Setup` hotspot with your `PORTAL_PASSWORD` and pick your Wi-Fi
+network. Then `http://spacedisplay.local/api/status` should answer.
 
 ## Automatic checks
 
@@ -112,7 +113,7 @@ GitHub runs these on every pull request and every push to `main`:
 | `installer.yml` | Builds the tracker's Windows installer and tries it, only when the tracker changed |
 
 The sketches are compiled with the versions in each `sketch.yaml`. The ESP32 build uses the
-placeholder password from `secrets.example.h`, so don't flash a build made there. The arduino-cli
+placeholder passwords from `secrets.example.h`, so don't flash a build made there. The arduino-cli
 version is set in the workflow file. These checks can't tell whether the buttons, displays or Wi-Fi
 work; test those on the board.
 

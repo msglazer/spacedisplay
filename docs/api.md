@@ -4,7 +4,8 @@ This is the board's API. The Satellite Tracker has its own, on the PC it runs on
 [Status for other devices](../tracker/README.md#status-for-other-devices).
 
 - WiFiManager setup portal (non-blocking) on hotspot `SpaceDisplay-Setup` when no saved
-  network works. `wifireset` on USB serial, or holding BOOT (GPIO0) 5 s, forgets Wi-Fi.
+  network works. It needs `PORTAL_PASSWORD` (0.6.2), because its pages can also
+  install firmware. `wifireset` on USB serial, or holding BOOT (GPIO0) 5 s, forgets Wi-Fi.
 - DHCP, mDNS `spacedisplay.local`, ArduinoOTA (set `OTA_PASSWORD`).
 - Wi-Fi watchdog (0.2.0): `WiFi.reconnect()` every 30 s while down, restart after 5 min
   offline; with the portal open, saved credentials and nobody on it, restart after 5 min.
