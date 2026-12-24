@@ -34,6 +34,7 @@ th, td { padding: .5rem .8rem; border-bottom: 1px solid var(--line); }
 th:first-child, td:first-child { padding-left: 0; }
 td:first-child { font-weight: 600; }
 .number { text-align: right; }
+td.number, td:first-child, #unlocks { white-space: nowrap; }
 .isOverhead { color: var(--overhead); font-weight: 600; }
 .isComm { color: var(--comm); font-weight: 600; }
 .warn { color: var(--bad); }
