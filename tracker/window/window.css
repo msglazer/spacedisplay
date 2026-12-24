@@ -41,6 +41,7 @@ main { min-width: 0; height: 100vh; display: grid; grid-template-rows: minmax(0,
 #globe p { padding: 2rem; }
 #credits { position: absolute; top: .5rem; left: .7rem; font-size: .8rem; }
 #credits .cesium-widget-credits { position: static; }
+#credits :is(.cesium-credit-textContainer, .cesium-credit-expand-link) { display: none !important; } /* on the settings page */
 #controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .5rem .8rem; border-top: 1px solid var(--line); }
 #speeds { display: inline-flex; gap: .3rem; }
 #timeline { position: relative; height: 2.4rem; }

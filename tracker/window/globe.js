@@ -68,7 +68,7 @@ function marker(symbol, css) {
 export class Globe {
   /**
    * `onPick` gets a catalog number, or null for a click beside everything. `onIon` gets what came of the
-   * Cesium account: { ok, text }, or null without one.
+   * Cesium account: { ok, text, credits }, or null without one.
    */
   constructor(container, timelineContainer, credits, onPick, onIon) {
     this.satellites = new Map(); // catalog number -> what is drawn for it
@@ -78,7 +78,7 @@ export class Globe {
 
     this.widget = new C.CesiumWidget(container, {
       baseLayer: C.ImageryLayer.fromProviderAsync(C.SingleTileImageryProvider.fromUrl('earth-day.jpg')),
-      creditContainer: credits, // hidden without a Cesium account: the credits are on the settings page
+      creditContainer: credits, // shows only Cesium's logo, and only with an account: the credits are on the settings page
       requestRenderMode: true, // draws only when something moves
       maximumRenderTimeChange: 0.1,
       scene3DOnly: true,

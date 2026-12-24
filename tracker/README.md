@@ -83,7 +83,8 @@ Access Tokens page.
 
 Without a token, without internet, or if Cesium refuses, the built-in pictures show. The app then tries again
 every 5 minutes, or after an hour if only part of a picture failed. While Cesium's pictures are used, its
-logo has to stay on the globe.
+[terms](https://cesium.com/legal/terms-of-service/) want its logo on the globe. Their credits are in the settings,
+under **File and credits**.
 
 The free plan had 15 GB of data a month in December 2026. The normal view takes about 180 pieces of picture on
 a 1440p screen and 360 on a 4K one, so probably under 20 MB each time the app starts. Wall mode keeps them in memory

@@ -518,6 +518,13 @@ app.onStatus((s) => {
   $('ledResult').className = s.led_result && !s.led_result.ok ? 'warn' : 'quiet';
   $('ionResult').textContent = s.ion_result?.text ?? '';
   $('ionResult').className = s.ion_result && !s.ion_result.ok ? 'warn' : 'quiet';
+  const credits = s.ion_result?.credits ?? [];
+  if ($('ionCredits').dataset.shown !== JSON.stringify(credits)) { // left alone otherwise, so the links can be clicked
+    $('ionCredits').dataset.shown = JSON.stringify(credits);
+    $('ionCredits').hidden = !credits.length;
+    $('ionCredits').querySelector('ul').replaceChildren(...credits.map((parts) =>
+      h('li', {}, ...parts.map(({ text, url }) => (url ? h('a', { href: url, target: '_blank', textContent: text }) : text)))));
+  }
   const lines = s.addresses.map((a) => `${a.url} (${a.adapter})`);
   if ($('addresses').dataset.shown !== lines.join()) { // left alone otherwise, so the text can be selected
     $('addresses').dataset.shown = lines.join();
