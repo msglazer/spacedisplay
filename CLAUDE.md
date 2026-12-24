@@ -6,8 +6,9 @@ Custom PCB with two MicroMod processors:
 - **SparkFun MicroMod ESP32** (`firmware/esp32/SpaceDisplay_ESP32/`): Wi-Fi bridge only. HTTP/JSON API,
   relays requests to the Teensy over UART. Teensy must work with the ESP32 absent.
 - **Control page** (`web/index.html`): one self-contained file using the ESP32's API.
-- **Satellite Tracker** (`tracker/`): Electron desktop app for a Windows PC. Works out which satellites
-  are overhead or in a comm pass and serves that as JSON. Not connected to the boards yet.
+- **Satellite Tracker** (`tracker/`): Electron desktop app for a Windows PC. Shows satellites on a 3D
+  globe (CesiumJS), works out which are overhead or in a comm pass, and serves that as JSON. Not
+  connected to the boards yet.
 
 The user is an engineer. Each sketch's header comment documents its behaviour in detail;
 read those first.

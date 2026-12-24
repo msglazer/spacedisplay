@@ -4,8 +4,9 @@
 // - In a comm pass: above its comm angle, seen from at least one of its ground stations.
 // Angles are straight-line elevation above a flat horizon: no hills, buildings or bending of light.
 
-import * as sgp4 from 'satellite.js';
-import { rulesFor } from './settings.js';
+// The full path, so that the window can load this file too.
+import * as sgp4 from './node_modules/satellite.js/dist/index.js';
+import { rulesFor } from './rules.js';
 
 const DEG = Math.PI / 180;
 const DAY = 24 * 60 * 60 * 1000;
@@ -13,8 +14,10 @@ const STEP = 10 * 1000;            // passes shorter than this could be missed
 const REDO_AFTER = 10 * 60 * 1000; // so the search keeps reaching 24 hours ahead
 const OLD_AFTER = 7 * DAY;
 
+export const readOrbit = (orbit) => sgp4.json2satrec(orbit);
+
 /** SGP4 with the Earth-fixed position (km) at a time, or null if the orbit can't be worked out. */
-function positionAt(satrec, time) {
+export function positionAt(satrec, time) {
   const date = new Date(time);
   const result = sgp4.propagate(satrec, date);
   return result && sgp4.eciToEcf(result.position, sgp4.gstime(date));
@@ -28,9 +31,53 @@ export const siteFrom = (place) => ({
 
 const elevation = (site, position) => sgp4.ecfToLookAngles(site, position).elevation / DEG;
 
+/** How far the Earth has turned, in radians. Turns pathAround() into Earth-fixed positions. */
+export const earthAngle = (time) => sgp4.gstime(new Date(time));
+
+/** One trip around the orbit, half before `time` and half after, in km. Does not turn with the Earth. */
+export function pathAround(satrec, time, points = 240) {
+  const period = 2 * Math.PI / satrec.no * 60000;
+  const path = [];
+  for (let i = 0; i <= points; i++) {
+    const result = sgp4.propagate(satrec, new Date(time + (i / points - 0.5) * period));
+    if (result) path.push(result.position);
+  }
+  return { path, period };
+}
+
+/**
+ * The pass circle: where on the ground a satellite is when it appears at `angle` degrees from a
+ * place. `distance` is the satellite's distance from the Earth's center in km. Returns
+ * [longitude, latitude] pairs in degrees, or null if it is too low to ever appear that high.
+ */
+export function passCircle(place, angle, distance, points = 120) {
+  const site = siteFrom(place);
+  const { x, y, z } = sgp4.geodeticToEcf(site);
+  const sinLat = Math.sin(site.latitude), cosLat = Math.cos(site.latitude);
+  const sinLon = Math.sin(site.longitude), cosLon = Math.cos(site.longitude);
+  const circle = [];
+  for (let i = 0; i < points; i++) {
+    const azimuth = i / points * 2 * Math.PI;
+    const east = Math.sin(azimuth) * Math.cos(angle * DEG);
+    const north = Math.cos(azimuth) * Math.cos(angle * DEG);
+    const up = Math.sin(angle * DEG);
+    // The line of sight, followed out to the satellite's distance.
+    const dx = -sinLon * east - sinLat * cosLon * north + cosLat * cosLon * up;
+    const dy = cosLon * east - sinLat * sinLon * north + cosLat * sinLon * up;
+    const dz = cosLat * north + sinLat * up;
+    const along = x * dx + y * dy + z * dz;
+    const room = along * along - (x * x + y * y + z * z) + distance * distance;
+    if (room < 0 || distance * distance < x * x + y * y + z * z) return null;
+    const k = Math.sqrt(room) - along;
+    const ground = sgp4.eciToGeodetic({ x: x + k * dx, y: y + k * dy, z: z + k * dz }, 0);
+    circle.push([ground.longitude / DEG, ground.latitude / DEG]);
+  }
+  return circle;
+}
+
 /** Look angles in degrees and km, for checking against other trackers. */
 export function lookAngles(orbit, place, time) {
-  const position = positionAt(sgp4.json2satrec(orbit), time);
+  const position = positionAt(readOrbit(orbit), time);
   if (!position) return null;
   const { azimuth, elevation: el, rangeSat } = sgp4.ecfToLookAngles(siteFrom(place), position);
   return { azimuth: azimuth / DEG, elevation: el / DEG, range: rangeSat };
@@ -93,7 +140,7 @@ export class Tracker {
     if (c?.key !== key) {
       c = {
         key,
-        satrec: sgp4.json2satrec(orbit),
+        satrec: readOrbit(orbit),
         home: siteFrom(settings.my_location),
         stations: rules.stations.map((st) => ({ name: st.name, site: siteFrom(st) })),
         passes: null,
