@@ -94,7 +94,8 @@ changes until you press **Save**, and a bad value is pointed out instead of save
   of its ground stations.
 - **Geostationary satellites** never rise or set, so they have no comm passes and the list shows which
   stations can always see them. Set **Comm passes** to Yes for a satellite or group to count them anyway,
-  or to No to leave out others. They are overhead only if the overhead distance reaches them.
+  or to No to leave out others. Satellites at the same height with a tilted orbit do rise and set, so they
+  have comm passes like any other. They are overhead only if the overhead distance reaches them.
 - **Satellites**: search [CelesTrak](https://celestrak.org) by part of a name or by catalog number, then
   press Add. Click a satellite to change it. Untick it to leave it out of everything without removing it.
 - **Groups**: satellites that share a look, passes or ground stations.
@@ -115,7 +116,8 @@ the app and delete `settings.json` and `settings.last-good.json`.
 
 From [CelesTrak](https://celestrak.org), once a day. **Update now** is locked for 2 hours after any
 download, because that is their rule. After an unexpected answer the app stops asking until you press it.
-A new satellite is downloaded as soon as you save it, unless your search just found it: search results are
+If CelesTrak no longer has a satellite, its last orbit stays in use, with a warning once it is
+a week old. A new satellite is downloaded as soon as you save it, unless your search just found it: search results are
 kept for 2 hours and used instead.
 
 ## Status for other devices

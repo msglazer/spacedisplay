@@ -1,6 +1,8 @@
 // A few quick checks of the parts that are hard to check by eye. Run with: npm test
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
@@ -8,6 +10,7 @@ import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
 import { Led } from '../led.js';
 import { groundCircle, lookAngles, passCircle, positionAt, readOrbit, Tracker } from '../orbits.js';
 import { isNight, lookFor, rulesFor } from '../rules.js';
+import { StatusServer } from '../server.js';
 import { checkSettings, EXAMPLE, Settings } from '../settings.js';
 
 const LANDSAT8 = `OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT
@@ -73,12 +76,13 @@ test('it is overhead from the moment it crosses the overhead circle', () => {
 test('a geostationary satellite has no comm passes, unless it is set to', () => {
   const geostationary = { ...orbit, MEAN_MOTION: 1.0027, INCLINATION: 0, ECCENTRICITY: 0 };
   const time = Date.parse('2026-12-24T12:00:00Z');
-  const at = (more, place = PASSES.my_location) => new Tracker().status(
-    { ...PASSES, my_location: place, stations: [place], satellites: [{ ...PASSES.satellites[0], ...more }] }, () => geostationary, time);
+  const at = (more, place = PASSES.my_location, data = geostationary) => new Tracker().status(
+    { ...PASSES, my_location: place, stations: [place], satellites: [{ ...PASSES.satellites[0], ...more }] }, () => data, time);
   const near = { name: 'Near', latitude: 10, longitude: at().satellites[0].longitude }; // 1112 km from the spot below it
   const { in_comm_pass, next_comm_pass, satellites: [{ stations }] } = at({}, near);
   assert.deepEqual({ in_comm_pass, next_comm_pass, stations }, { in_comm_pass: false, next_comm_pass: null, stations: ['Near'] });
   assert.equal(at({ comm_passes: true }, near).in_comm_pass, true);
+  assert.ok(at({}, near, { ...geostationary, INCLINATION: 55 }).next_comm_pass, 'a tilted orbit at that height rises and sets');
   assert.deepEqual([at({}, near).overhead, at({ overhead_km: 1500 }, near).overhead], [false, true]);
 });
 
@@ -139,6 +143,31 @@ test('an unknown number is asked for once, and the others carry on', async () =>
   hours(48);
   assert.deepEqual(s.due([1, 2], '03:00'), [2]);
   assert.equal(s.orbit(1), null);
+});
+
+test('a satellite that was known before keeps its orbit, and is asked for daily for a week', async () => {
+  const s = store();
+  await s.updateDue([1], '03:00');
+  reply = () => new Response('No GP data found', { status: 404 });
+  for (let day = 0; day < 10; day++) { hours(24); await s.updateDue([1], '03:00'); await s.updateDue([1], '03:00'); }
+  assert.ok(s.orbit(1));
+  assert.equal(asked.length, 7);
+});
+
+test('sharing starts once another program lets go of the port', async (t) => {
+  const other = http.createServer().listen(0);
+  await once(other, 'listening');
+  const { port } = other.address();
+  const server = new StatusServer(() => ({}));
+  server.use(port);
+  await once(server.server, 'error');
+  assert.match(server.problem, /used by another program/);
+  await new Promise((resolve) => other.close(resolve));
+  t.mock.method(Date, 'now', () => server.retryAt);
+  server.use(port);
+  await once(server.server, 'listening');
+  assert.equal(server.problem, null);
+  server.server.close();
 });
 
 test('what a search finds is not downloaded again within 2 hours', async () => {

@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { OrbitStore } from './celestrak.js';
 import { Led } from './led.js';
-import { averageAltitude, Tracker } from './orbits.js';
+import { averageAltitude, isGeostationary, Tracker } from './orbits.js';
 import { lookFor, MODELS } from './rules.js';
 import { StatusServer } from './server.js';
 import { Settings } from './settings.js';
@@ -99,7 +99,9 @@ async function addModels() {
     const wrong = checkModel(from);
     if (wrong) problems.push(wrong);
     else if (fs.existsSync(to)) problems.push(`There is already a model called ${path.basename(to)}. Rename the new one, or delete the old one from the models folder.`);
-    else fs.copyFileSync(from, to);
+    else {
+      try { fs.copyFileSync(from, to); } catch (error) { problems.push(`${path.basename(from)} can't be copied: ${error.message}`); }
+    }
   }
   return { models: listModels(), problem: problems.join(' ') };
 }
@@ -327,6 +329,7 @@ if (!app.requestSingleInstanceLock()) {
         installed: app.isPackaged,
         models: listModels(),
         altitudes: Object.fromEntries(numbers.filter((n) => orbits.orbit(n)).map((n) => [n, averageAltitude(orbits.orbit(n))])),
+        geostationary: numbers.filter((n) => orbits.orbit(n) && isGeostationary(orbits.orbit(n))),
       };
     });
     ipcMain.handle('save-settings', (event, changed, basedOn) => {
@@ -341,7 +344,7 @@ if (!app.requestSingleInstanceLock()) {
       return {
         total: found.length,
         found: found.slice(0, 100).map((o) => ({
-          name: o.OBJECT_NAME, catalog_number: Number(o.NORAD_CAT_ID), altitude: averageAltitude(o), launched: o.OBJECT_ID?.slice(0, 4) ?? '',
+          name: o.OBJECT_NAME, catalog_number: Number(o.NORAD_CAT_ID), altitude: averageAltitude(o), geostationary: isGeostationary(o), launched: o.OBJECT_ID?.slice(0, 4) ?? '',
         })),
       };
     });

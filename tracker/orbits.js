@@ -99,8 +99,12 @@ export function passCircle(place, angle, distance, points = 120) {
 /** Average height in km, from how many times a day it goes around. */
 export const averageAltitude = (orbit) => Math.cbrt(398600.4418 * (DAY / 1000 / 2 / Math.PI / orbit.MEAN_MOTION) ** 2) - EARTH_RADIUS;
 
-/** Whether it stays over the same part of the Earth, from its average height. */
-export const isGeostationary = (altitude) => Math.abs(altitude - 35790) < 2500;
+/**
+ * Whether it stays over the same part of the Earth. At the same height, a tilted or stretched orbit does
+ * rise and set. Old geostationary satellites drift to a tilt of up to 15 degrees, and still count.
+ */
+export const isGeostationary = (orbit) =>
+  Math.abs(averageAltitude(orbit) - 35790) < 2500 && Number(orbit.INCLINATION) < 20 && Number(orbit.ECCENTRICITY) < 0.05;
 
 /** About how far away on the ground, in km, a satellite is when it appears at `angle` degrees. */
 export const groundRadius = (angle, altitude) =>
@@ -177,7 +181,7 @@ export class Tracker {
       c = {
         key,
         satrec: readOrbit(orbit),
-        geostationary: isGeostationary(averageAltitude(orbit)),
+        geostationary: isGeostationary(orbit),
         home: siteFrom(settings.my_location),
         stations: rules.stations.map((st) => ({ name: st.name, site: siteFrom(st) })),
         passes: null,

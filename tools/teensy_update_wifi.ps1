@@ -32,11 +32,18 @@ $r = $reply | ConvertFrom-Json
 if (-not $r.ok) { throw "Upload refused: $($r.error)" }
 
 $last = ""
+$heard = Get-Date
 while ($true) {
     Start-Sleep -Milliseconds 700
-    try { $u = (curl.exe -s -m 5 "http://$EspHost/api/teensy/update" | ConvertFrom-Json) } catch { continue }
+    try { $u = (curl.exe -s -m 5 "http://$EspHost/api/teensy/update" | ConvertFrom-Json) } catch { $u = $null }
+    if (-not $u) {
+        if (((Get-Date) - $heard).TotalSeconds -gt 60) { throw "No answer from the ESP32 for a minute. Check on the control page which version the Teensy runs." }
+        continue
+    }
+    $heard = Get-Date
     $line = "{0,-11} {1,7} / {2} bytes" -f $u.update.state, $u.update.sent, $u.update.size
     if ($line -ne $last) { Write-Host $line; $last = $line }
     if ($u.update.state -eq "done")   { Write-Host "Done: Teensy now runs $($u.teensy.version)"; exit 0 }
     if ($u.update.state -eq "failed") { Write-Host "FAILED: $($u.update.error)"; exit 1 }
+    if ($u.update.state -eq "idle")   { Write-Host "FAILED: the ESP32 restarted during the update. Check on the control page which version the Teensy runs, then try again."; exit 1 }
 }

@@ -40,6 +40,9 @@ from the project notes, so paths and commands are as they were at the time.
   ms of the 3 s heartbeat could answer with the counts from before the change.
 - Fixed in Teensy 0.4.2 (found and checked on a PC, not yet on the board): a brightness set less than
   1 s before turning the display off was not saved, so the older one returned after a power cycle.
+- Not yet on the boards (Teensy 0.5.1, ESP32 0.6.1; checked on a PC only): the Teensy no longer waits up to 3 s for a
+  USB serial monitor at power-up, the ESP32 asks for the brightness again if the answer was missed, and an
+  update whose last reply is lost is no longer reported as failed when the Teensy restarts quickly.
 - Not yet on the boards: the overhead LED (Teensy 0.5.0, ESP32 0.6.0). Checked on a PC only. To do: set `PIN_LED`
   (`hardware/pin-map.md`), install both versions, press **Test overhead** in the tracker's settings, then quit
   the tracker during a test and check that the LED goes off within 30 s.
