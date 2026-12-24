@@ -1,8 +1,8 @@
 # Satellite Tracker
 
 A Windows app that shows your satellites on a 3D globe, which of them are overhead or in a comm pass,
-and when the next one is. It shares that with other devices on your home network. The settings page and
-installer come in later versions.
+and when the next one is. It shares that with other devices on your home network. An installer comes in a
+later version.
 
 ## Run it
 
@@ -48,46 +48,32 @@ scroll to zoom. **Center** goes back.
 
 ## Settings
 
-**Edit settings file** opens it in Notepad. Changes apply when you save. It starts with public places
-and satellites as examples. If something is wrong, the app says what and keeps using the previous
-settings.
+The **Settings** button opens them in their own window, so you can watch the globe change. Nothing
+changes until you press **Save**, and a bad value is pointed out instead of saved.
 
-| Setting | Meaning |
-|---|---|
-| `overhead_deg` | A satellite is overhead above this angle, seen from `my_location` |
-| `comm_deg` | A satellite is in a comm pass above this angle, seen from one of its ground stations |
-| `daily_update` | When to download orbits each day, 24-hour time |
-| `port` | Where other devices read the status |
-| `my_location`, `stations` | `latitude` and `longitude` in degrees (south and west are negative), `altitude_m` optional |
-| `groups` | Satellites that share settings. Can have `overhead_deg`, `comm_deg`, `stations` and the look settings below |
-| `satellites` | `name` (anything you like) and `catalog_number`. Can have a `group`, and anything a group can have |
+- **Pass angles**: a satellite is overhead above the overhead angle, seen from my location. It is in a
+  comm pass above the comm pass angle, seen from one of its ground stations. The page shows how wide a
+  circle each angle makes.
+- **Satellites**: search [CelesTrak](https://celestrak.org) by part of a name or by catalog number, then
+  press Add. Click a satellite to change it. Untick it to leave it out of everything without removing it.
+- **Groups**: satellites that share a look, angles or ground stations.
+- **Look**: a symbol, a built-in 3D model or your own GLB (glTF 2) file. Add a file once and use it for any
+  number of satellites. Models are drawn much larger than life, facing +Z with +Y away from the Earth.
 
-A satellite uses its own value if it has one, then its group's, then the default. Without a `stations`
-list it can use every ground station. Look up catalog numbers on
-[CelesTrak](https://celestrak.org/satcat/search.php).
+A satellite uses its own value if it has one, then its group's, then the default. **Reset** goes back to
+the group's or default value.
 
-The file is `%APPDATA%\Satellite Tracker\settings.json`, with the downloaded orbits beside it. Neither
-goes to GitHub. To start over, quit the app and delete `settings.json` and `settings.last-good.json`.
-
-### How a satellite looks
-
-| Setting | Values |
-|---|---|
-| `color` | Such as `"#7cc4ff"`. Without one, each satellite gets a different color |
-| `symbol` | `dot` (used if nothing is set), `square`, `diamond`, `triangle`, `star`, `cross` |
-| `model` | `cubesat`, `panels`, `station`, or your own file, such as `"hubble.glb"` |
-
-For example: `{ "name": "ISS", "catalog_number": 25544, "model": "station" }`
-
-Your own models are GLB files (glTF 2). **Open models folder** shows where to put them. Any number of
-satellites can use the same one. They are drawn much larger than life, facing +Z with +Y away from the
-Earth.
+The settings are in `%APPDATA%\Satellite Tracker\settings.json`, with the downloaded orbits and your
+models beside it. None of it goes to GitHub. You can edit the file by hand while the app runs: if
+something in it is wrong, the app says what and keeps using the previous settings. To start over, quit
+the app and delete `settings.json` and `settings.last-good.json`.
 
 ## Orbit data
 
 From [CelesTrak](https://celestrak.org), once a day. **Update now** is locked for 2 hours after any
 download, because that is their rule. After an unexpected answer the app stops asking until you press it.
-A new satellite is downloaded as soon as you save it.
+A new satellite is downloaded as soon as you save it, unless your search just found it: search results are
+kept for 2 hours and used instead.
 
 ## Status for other devices
 

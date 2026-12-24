@@ -1,5 +1,5 @@
-// Loads and checks the settings file. The app only ever writes the first, example version of it;
-// after that it is edited by hand and re-read whenever it changes.
+// Loads, checks and saves the settings file. The settings page changes it, and it can also be edited
+// by hand: it is re-read whenever it changes.
 //
 // If the file can't be used, the last copy that worked is used instead, and `problem` says why.
 // The broken file is left alone so it can be fixed.
@@ -99,11 +99,12 @@ export function checkSettings(s) {
   list(s.satellites, 'satellites');
   s.satellites.forEach((sat, i) => {
     const where = `Satellite ${sat?.name || i + 1}`;
-    object(sat, where, ['name', 'catalog_number', 'group', 'color', 'symbol', 'model', 'overhead_deg', 'comm_deg', 'stations']);
+    object(sat, where, ['name', 'catalog_number', 'group', 'hidden', 'color', 'symbol', 'model', 'overhead_deg', 'comm_deg', 'stations']);
     text(sat.name, `${where}: name`);
     number(sat.catalog_number, `${where}: catalog_number`, 1, 999999999);
     if (!Number.isInteger(sat.catalog_number)) fail(`${where}: catalog_number should be a whole number`);
     if (sat.group !== undefined && !s.groups.some((g) => g.name === sat.group)) fail(`${where} is in group "${sat.group}", which isn't in the groups list`);
+    if (sat.hidden !== undefined && typeof sat.hidden !== 'boolean') fail(`${where}: hidden should be true or false`);
     angles(sat, where);
     look(sat, where);
     stationNames(sat, where);
@@ -127,6 +128,25 @@ export class Settings {
       fs.writeFileSync(this.file, JSON.stringify(EXAMPLE, null, 2) + '\n');
     }
     this.reload();
+  }
+
+  /**
+   * Saves changes made on the settings page. Returns what is wrong, or null if they were saved.
+   * `basedOn` is what `lastText` was when the page was opened.
+   */
+  save(changed, basedOn) {
+    let text;
+    try { text = JSON.stringify(checkSettings(changed), null, 2) + '\n'; } catch (error) { return `${error.message}.`; }
+    this.reload();
+    if (this.lastText !== basedOn) return 'The settings file was changed by something else since you opened this page. Press Discard changes to load it.';
+    try {
+      fs.writeFileSync(this.file + '.tmp', text);
+      fs.renameSync(this.file + '.tmp', this.file);
+    } catch (error) {
+      return `The settings can't be saved: ${error.message}`;
+    }
+    this.reload();
+    return null;
   }
 
   /** Re-reads the file. Returns true if the settings in use changed. */

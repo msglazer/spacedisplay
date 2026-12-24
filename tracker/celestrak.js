@@ -9,11 +9,13 @@
 // - No internet: nothing is tried for 2 hours. The button still works, as nothing was downloaded.
 // - Unknown number: that satellite is not asked for again until someone presses Update now.
 // - Any other answer: all downloads stop until someone presses Update now.
+// - Searching (settings page): what is found is kept for 2 hours, and is used when searching for it
+//   again or adding one of the satellites.
 
 import fs from 'node:fs';
 
 export const TWO_HOURS = 2 * 60 * 60 * 1000;
-const URL_START = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=csv&CATNR=';
+const URL_START = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=csv&';
 
 /** Parses CelesTrak's CSV into one object per line, keyed by the column names. */
 export function parseCsv(text) {
@@ -32,6 +34,8 @@ export function lastTimeOfDay(hhmm, now) {
   return t.getTime();
 }
 
+const isOrbit = (row) => Boolean(row.NORAD_CAT_ID && row.EPOCH && row.MEAN_MOTION);
+
 // A time in the future means the clock was wrong when it was saved, so don't wait for it.
 const age = (time, now) => (time === null || time > now ? Infinity : now - time);
 
@@ -44,7 +48,8 @@ export class OrbitStore {
     // satellites: catalog number -> { requested_at, result, fetched_at, orbit }
     // result: asking | ok | offline | not_found | error
     // stopped: { at, why } after an error. offline_at: when a request last got no answer.
-    this.state = { stopped: null, offline_at: null, satellites: {} };
+    // searches: { query, asked_at, orbits }, with orbits null until the answer is in.
+    this.state = { stopped: null, offline_at: null, satellites: {}, searches: [] };
     try {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (saved.satellites) Object.assign(this.state, saved);
@@ -52,6 +57,7 @@ export class OrbitStore {
   }
 
   save() {
+    this.state.searches = this.state.searches.filter((s) => age(s.asked_at, this.clock()) < TWO_HOURS);
     try {
       fs.writeFileSync(this.file + '.tmp', JSON.stringify(this.state, null, 1));
       fs.renameSync(this.file + '.tmp', this.file);
@@ -91,7 +97,26 @@ export class OrbitStore {
     });
   }
 
-  updateDue(numbers, dailyUpdate) { return this.download(this.due(numbers, dailyUpdate)); }
+  updateDue(numbers, dailyUpdate) {
+    this.useSearches(numbers);
+    return this.download(this.due(numbers, dailyUpdate));
+  }
+
+  /** Takes orbits from recent searches, if they are newer than the saved ones. */
+  useSearches(numbers) {
+    let changed = false;
+    for (const { asked_at, orbits } of this.state.searches) {
+      if (!orbits || age(asked_at, this.clock()) >= TWO_HOURS) continue;
+      for (const number of numbers) {
+        if (this.entry(number).fetched_at >= asked_at) continue;
+        const orbit = orbits.find((o) => Number(o.NORAD_CAT_ID) === number);
+        if (!orbit) continue;
+        this.state.satellites[number] = { requested_at: asked_at, result: 'ok', fetched_at: asked_at, orbit };
+        changed = true;
+      }
+    }
+    if (changed) this.save();
+  }
 
   /** Update now. Returns false if it is locked. */
   updateNow(numbers) {
@@ -122,32 +147,97 @@ export class OrbitStore {
 
   /** Returns false if the rest of the downloads should not be tried. */
   async downloadOne(number, e) {
-    let status, body;
-    try {
-      const response = await this.request(URL_START + number, { signal: AbortSignal.timeout(30000), redirect: 'manual' });
-      status = response.status;
-      body = await response.text();
-    } catch {
-      // No answer at all. If part of one arrived, it counts as a download.
-      e.result = status ? 'error' : 'offline';
-      if (status) this.stop('the answer was cut off');
-      else this.state.offline_at = this.clock();
+    const { orbits, failed } = await this.ask(`CATNR=${number}`);
+    if (failed) {
+      e.result = failed;
       return false;
     }
-    this.state.offline_at = null;
-    if (body.startsWith('No GP data found')) {
+    if (!orbits.length) {
       e.result = 'not_found';
       return true;
     }
-    const orbit = status === 200 && parseCsv(body)[0];
-    if (!orbit || Number(orbit.NORAD_CAT_ID) !== number || !orbit.EPOCH || !orbit.MEAN_MOTION) {
-      e.result = 'error';
-      this.stop(status === 200 ? 'the answer was not orbit data' : `error ${status}`);
+    if (Number(orbits[0].NORAD_CAT_ID) !== number) {
+      e.result = this.stop('the answer was for another satellite');
       return false;
     }
-    Object.assign(e, { result: 'ok', fetched_at: this.clock(), orbit });
+    Object.assign(e, { result: 'ok', fetched_at: this.clock(), orbit: orbits[0] });
     return true;
   }
 
-  stop(why) { this.state.stopped = { at: this.clock(), why }; }
+  /**
+   * Looks for satellites by catalog number or part of a name. Returns { orbits } or { problem }.
+   * Only for when a person asks, never automatically.
+   */
+  async search(text) {
+    const query = text.trim().toUpperCase();
+    const number = /^\d{1,9}$/.test(query) ? Number(query) : null;
+    if (number === null && query.length < 3) return { problem: 'Type at least 3 letters of the name, or a catalog number.' };
+    // Thousands of satellites, which CelesTrak asks people not to download without a need.
+    if ('STARLINK-'.includes(query.replace(/\d{1,2}$/, ''))) return { problem: 'That finds thousands of satellites. Add the rest of the name, such as STARLINK-1234.' };
+
+    // Anything found by a longer search was already in the shorter one.
+    const recent = this.state.searches.filter((s) => age(s.asked_at, this.clock()) < TWO_HOURS);
+    const same = recent.find((s) => s.orbits && number === null && query.includes(s.query));
+    if (same) return { orbits: same.orbits.filter((o) => o.OBJECT_NAME.toUpperCase().includes(query)) };
+    if (number !== null) {
+      this.useSearches([number]);
+      const e = this.entry(number);
+      if (e.result === 'ok' && age(e.requested_at, this.clock()) < TWO_HOURS) return { orbits: [e.orbit] };
+      if (e.result === 'not_found' && age(e.requested_at, this.clock()) < TWO_HOURS) return { orbits: [] };
+    }
+
+    if (this.updating) return { problem: 'Orbits are being downloaded. Try again in a moment.' };
+    if (this.state.stopped) return { problem: 'Downloads are stopped, because CelesTrak gave an unexpected answer. Press Update now in the main window first.' };
+    if (recent.some((s) => s.query === query)) return { problem: 'The last search for this was interrupted. CelesTrak asks to wait 2 hours before trying it again.' };
+    const problems = {
+      offline: 'CelesTrak can\'t be reached. Check the internet connection.',
+      error: 'CelesTrak gave an unexpected answer, so downloads are stopped. The main window says more.',
+    };
+
+    if (number !== null) {
+      await this.download([number]);
+      const { result, orbit } = this.entry(number);
+      return result === 'ok' ? { orbits: [orbit] } : result === 'not_found' ? { orbits: [] } : { problem: problems[result] ?? this.saveProblem };
+    }
+    this.updating = true;
+    try {
+      const search = { query, asked_at: this.clock(), orbits: null };
+      this.state.searches.push(search);
+      this.save();
+      if (this.saveProblem) return { problem: this.saveProblem };
+      const { orbits, failed } = await this.ask(`NAME=${encodeURIComponent(query)}`);
+      if (failed === 'offline') this.state.searches = this.state.searches.filter((s) => s !== search);
+      else search.orbits = orbits ?? null;
+      this.save();
+      return failed ? { problem: problems[failed] } : { orbits };
+    } finally {
+      this.updating = false;
+    }
+  }
+
+  /** Sends one request. Returns { orbits }, empty if there are none, or { failed: 'offline' or 'error' }. */
+  async ask(what) {
+    let status, body;
+    try {
+      const response = await this.request(URL_START + what, { signal: AbortSignal.timeout(30000), redirect: 'manual' });
+      status = response.status;
+      body = await response.text();
+    } catch {
+      // If part of an answer arrived, it counts as a download.
+      if (status) return { failed: this.stop('the answer was cut off') };
+      this.state.offline_at = this.clock();
+      return { failed: 'offline' };
+    }
+    this.state.offline_at = null;
+    if (body.startsWith('No GP data found')) return { orbits: [] };
+    if (status !== 200) return { failed: this.stop(`error ${status}`) };
+    const orbits = parseCsv(body);
+    if (!orbits.length || !orbits.every(isOrbit)) return { failed: this.stop('the answer was not orbit data') };
+    return { orbits };
+  }
+
+  stop(why) {
+    this.state.stopped = { at: this.clock(), why };
+    return 'error';
+  }
 }

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- The settings page, in its own window. settings-page.js fills it in. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Satellite Tracker settings</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="settings.css">
+<script src="settings-page.js" type="module"></script>
+</head>
+<body>
+<nav aria-label="Sections">
+  <a href="#location">My location</a>
+  <a href="#angles">Pass angles</a>
+  <a href="#satellites">Satellites</a>
+  <a href="#groups">Groups</a>
+  <a href="#stations">Ground stations</a>
+  <a href="#models">3D models</a>
+  <a href="#updates">Updates and sharing</a>
+</nav>
+
+<main>
+  <p id="problem" class="notice" hidden></p>
+
+  <section id="location">
+    <h1>My location</h1>
+    <p class="quiet">The globe is centered here, and "overhead" is measured from here. You can paste a latitude and longitude together, as copied from Google Maps.</p>
+    <div id="locationFields" class="fields"></div>
+  </section>
+
+  <section id="angles">
+    <h1>Pass angles</h1>
+    <p class="quiet">How high above the horizon a satellite has to be: 0° is on the horizon and 90° is straight up. A lower angle makes a wider circle and longer passes. Groups and satellites can have their own.</p>
+    <div id="angleFields" class="fields"></div>
+  </section>
+
+  <section id="satellites">
+    <h1>Satellites</h1>
+    <form id="search">
+      <input id="query" type="search" aria-label="Name or catalog number" placeholder="Name or catalog number, such as LANDSAT or 25544">
+      <button>Search</button>
+    </form>
+    <div id="results" role="status"></div>
+    <div id="satelliteList" class="list"></div>
+  </section>
+
+  <section id="groups">
+    <h1>Groups</h1>
+    <p class="quiet">Satellites in a group share its look, angles and ground stations, unless they have their own.</p>
+    <div id="groupList" class="list"></div>
+    <p><button id="addGroup" type="button">Add a group</button></p>
+  </section>
+
+  <section id="stations">
+    <h1>Ground stations</h1>
+    <p class="quiet">A satellite is in a comm pass when one of its ground stations can see it. It can use all of them, unless you choose some for the satellite or its group.</p>
+    <div id="stationList" class="list"></div>
+    <p><button id="addStation" type="button">Add a ground station</button></p>
+  </section>
+
+  <section id="models">
+    <h1>3D models</h1>
+    <p class="quiet">Add GLB files here, then pick them as the look of any number of satellites or groups. The front of the model is +Z and its top is +Y.</p>
+    <ul id="modelList"></ul>
+    <p><button id="addModels" type="button">Add a model</button> <button id="openModels" type="button">Open models folder</button></p>
+    <p id="modelProblem" class="warn" role="status"></p>
+  </section>
+
+  <section id="updates">
+    <h1>Updates and sharing</h1>
+    <div id="updateFields" class="fields"></div>
+    <p class="quiet">CelesTrak asks for at least 2 hours between downloads of the same orbits, so that limit can't be changed.</p>
+    <p><button id="openFile" type="button">Open settings file</button> <span class="quiet">To back it up, or edit it by hand.</span></p>
+  </section>
+</main>
+
+<footer>
+  <p id="message" role="status"></p>
+  <button id="discard" type="button" disabled>Discard changes</button>
+  <button id="save" form="settings" disabled>Save</button>
+</footer>
+<form id="settings"></form>
+</body>
+</html>

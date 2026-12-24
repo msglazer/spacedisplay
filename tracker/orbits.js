@@ -13,6 +13,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const STEP = 10 * 1000;            // passes shorter than this could be missed
 const REDO_AFTER = 10 * 60 * 1000; // so the search keeps reaching 24 hours ahead
 const OLD_AFTER = 7 * DAY;
+const EARTH_RADIUS = 6371; // km
 
 export const readOrbit = (orbit) => sgp4.json2satrec(orbit);
 
@@ -74,6 +75,13 @@ export function passCircle(place, angle, distance, points = 120) {
   }
   return circle;
 }
+
+/** Average height in km, from how many times a day it goes around. */
+export const averageAltitude = (orbit) => Math.cbrt(398600.4418 * (DAY / 1000 / 2 / Math.PI / orbit.MEAN_MOTION) ** 2) - EARTH_RADIUS;
+
+/** About how far away on the ground, in km, a satellite is when it appears at `angle` degrees. */
+export const groundRadius = (angle, altitude) =>
+  EARTH_RADIUS * (Math.acos(EARTH_RADIUS * Math.cos(angle * DEG) / (EARTH_RADIUS + altitude)) - angle * DEG);
 
 /** Look angles in degrees and km, for checking against other trackers. */
 export function lookAngles(orbit, place, time) {

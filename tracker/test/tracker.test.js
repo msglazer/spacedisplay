@@ -19,9 +19,9 @@ const store = () => new OrbitStore(path.join(folder, 'orbits.json'), {
   pause: 0,
   clock: () => now,
   request: async (url) => {
-    const number = Number(url.split('CATNR=')[1]);
-    asked.push(number);
-    return reply(number);
+    const [, kind, value] = url.match(/&(CATNR|NAME)=(.*)$/);
+    asked.push(kind === 'NAME' ? value : Number(value));
+    return reply(kind === 'NAME' ? 39084 : Number(value));
   },
 });
 const hours = (h) => { now += h * 60 * 60 * 1000; };
@@ -116,6 +116,20 @@ test('an unknown number is asked for once, and the others carry on', async () =>
   assert.equal(s.orbit(1), null);
 });
 
+test('what a search finds is not downloaded again within 2 hours', async () => {
+  assert.equal((await store().search('landsat')).orbits[0].OBJECT_NAME, 'LANDSAT 8');
+  assert.equal((await store().search('Landsat 8')).orbits.length, 1);
+  assert.equal((await store().search('landsat 9')).orbits.length, 0);
+  await store().updateDue([39084], '03:00');
+  assert.ok(store().orbit(39084));
+  assert.equal((await store().search('39084')).orbits.length, 1);
+  assert.deepEqual(asked, ['LANDSAT']);
+  hours(2.1);
+  await store().search('landsat');
+  assert.deepEqual(asked, ['LANDSAT', 'LANDSAT']);
+  assert.match((await store().search('starlink')).problem, /thousands/);
+});
+
 test('without internet it waits 2 hours, but Update now still works', async () => {
   reply = () => { throw new Error('offline'); };
   const s = store();
@@ -140,6 +154,16 @@ test('a satellite uses its own angle, then its group\'s, then the default', () =
   assert.deepEqual(rulesFor({ group: 'G' }, settings).stations.map((st) => st.name), ['Wallops']);
   assert.deepEqual(lookFor({ group: 'G' }, settings), { color: '#ffffff', model: 'panels', symbol: 'dot' });
   assert.deepEqual(lookFor({ group: 'G', symbol: 'star' }, settings), { color: '#ffffff', model: null, symbol: 'star' });
+});
+
+test('the settings page saves good settings, and nothing else', () => {
+  const s = new Settings(folder);
+  const opened = s.lastText;
+  assert.match(s.save({ ...EXAMPLE, comm_deg: 95 }, opened), /comm_deg should be a number from 0 to 90/);
+  assert.equal(s.save({ ...EXAMPLE, comm_deg: 12 }, opened), null);
+  assert.equal(new Settings(folder).current.comm_deg, 12);
+  assert.match(s.save({ ...EXAMPLE, comm_deg: 13 }, opened), /changed by something else/);
+  assert.equal(new Settings(folder).current.comm_deg, 12);
 });
 
 test('a broken settings file is reported and the last good one is used', () => {
