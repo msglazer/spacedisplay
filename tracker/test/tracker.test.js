@@ -8,7 +8,7 @@ import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
 import { Led } from '../led.js';
-import { groundCircle, lookAngles, passCircle, positionAt, readOrbit, Tracker } from '../orbits.js';
+import { groundCircle, lookAngles, passCircle, pathAround, positionAt, readOrbit, Tracker } from '../orbits.js';
 import { isNight, lookFor, rulesFor } from '../rules.js';
 import { StatusServer } from '../server.js';
 import { checkSettings, EXAMPLE, Settings } from '../settings.js';
@@ -84,6 +84,14 @@ test('a geostationary satellite has no comm passes, unless it is set to', () => 
   assert.equal(at({ comm_passes: true }, near).in_comm_pass, true);
   assert.ok(at({}, near, { ...geostationary, INCLINATION: 55 }).next_comm_pass, 'a tilted orbit at that height rises and sets');
   assert.deepEqual([at({}, near).overhead, at({ overhead_km: 1500 }, near).overhead], [false, true]);
+});
+
+test('an orbit is drawn as a closed line, and is exact where the satellite is', () => {
+  const satrec = readOrbit(orbit), time = Date.parse('2026-12-24T12:00:00Z');
+  const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  const { path, period } = pathAround(satrec, time, 240);
+  assert.ok(apart(path[0], path[240]) < 0.001);
+  assert.ok(apart(path[180], pathAround(satrec, time + period / 4, 240).path[120]) < 0.1); // a quarter trip later
 });
 
 test('the comm pass circle runs through where the satellite is when a pass starts', () => {

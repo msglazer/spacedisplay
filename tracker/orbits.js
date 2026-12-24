@@ -55,7 +55,14 @@ const elevation = (site, position) => sgp4.ecfToLookAngles(site, position).eleva
 /** How far the Earth has turned, in radians. Turns pathAround() into Earth-fixed positions. */
 export const earthAngle = (time) => sgp4.gstime(new Date(time));
 
-/** One trip around the orbit, half before `time` and half after, in km. Does not turn with the Earth. */
+/**
+ * One trip around the orbit, half before `time` and half after, in km. Does not turn with the Earth.
+ *
+ * A satellite doesn't come back to exactly where it was: the Earth isn't a perfect ball, so the orbit
+ * itself turns a little on every trip. That would leave a gap of up to 60 km where the line ends. So the
+ * first and last quarter are bent to meet halfway. In between, where the satellite is until the line is
+ * worked out again, it is exact.
+ */
 export function pathAround(satrec, time, points = 240) {
   const period = 2 * Math.PI / satrec.no * 60000;
   const path = [];
@@ -63,7 +70,14 @@ export function pathAround(satrec, time, points = 240) {
     const result = sgp4.propagate(satrec, new Date(time + (i / points - 0.5) * period));
     if (result) path.push(result.position);
   }
-  return { path, period };
+  if (path.length <= points) return { path, period }; // part of it can't be worked out
+  const [start, end] = [path[0], path[points]];
+  const bent = path.map((p, i) => {
+    const trip = i / points - 0.5;
+    const part = Math.sign(trip) * Math.max(0, Math.abs(trip) * 4 - 1) ** 2 / 2; // of the gap: -0.5 to 0.5
+    return { x: p.x - part * (end.x - start.x), y: p.y - part * (end.y - start.y), z: p.z - part * (end.z - start.z) };
+  });
+  return { path: bent, period };
 }
 
 /**
