@@ -55,6 +55,7 @@ summary:focus-visible { outline-offset: -3px; }
 #results li { display: grid; grid-template-columns: 5rem minmax(0, 1.4fr) 5rem minmax(0, 1fr); align-items: center; gap: .8rem; padding: .3rem .9rem; color: var(--quiet); }
 #results li + li { border-top: 1px solid var(--line); }
 #results li b { color: var(--text); font-weight: 600; }
+#addresses { user-select: text; overflow-wrap: anywhere; }
 #modelList:empty { display: none; }
 #modelList b { font-weight: 600; }
 

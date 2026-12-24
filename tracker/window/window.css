@@ -34,15 +34,6 @@ aside { min-height: 0; height: 100vh; padding: 1.1rem 1rem; display: flex; flex-
 .satellite * { pointer-events: none; } /* they change every second, the button doesn't */
 .more:not(:empty) { padding: 0 .4rem .6rem 1.8rem; color: var(--quiet); }
 
-details { flex: none; }
-summary { cursor: pointer; color: var(--quiet); padding: .2rem 0; }
-details section { display: grid; gap: .35rem; padding: .6rem 0; }
-#unlocks { white-space: nowrap; }
-#addresses { user-select: text; overflow-wrap: anywhere; }
-
-#credits { color: var(--quiet); font-size: .85rem; }
-#credits.cesium-widget-credits, #credits .cesium-widget-credits { position: static; font-size: inherit; color: inherit; }
-
 /* The globe */
 main { min-width: 0; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; }
 #globe { min-height: 0; overflow: hidden; }

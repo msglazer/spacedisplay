@@ -112,7 +112,7 @@ function tick() {
   const badModels = checkModels(s);
   const problems = [
     settings.problem,
-    orbits.state.stopped && `Orbit updates stopped: CelesTrak gave an unexpected answer (${orbits.state.stopped.why}). Using the saved orbits until you press Update now.`,
+    orbits.state.stopped && `Orbit updates stopped: CelesTrak gave an unexpected answer (${orbits.state.stopped.why}). Using the saved orbits until you press Update now in the settings.`,
     orbits.state.offline_at && 'CelesTrak can\'t be reached. Using the saved orbits, and trying again within 2 hours.',
     orbits.saveProblem,
     ...Object.values(badModels),
@@ -130,15 +130,16 @@ function tick() {
       shownConfig = JSON.stringify(config);
       window.webContents.send('config', config);
     }
-    window.webContents.send('status', {
-      ...status,
-      updating: orbits.updating,
-      update_unlocks_at: orbits.unlocksAt(),
-      not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
-      test_kind: test.kind,
-      addresses: server.problem ? [] : server.addresses(),
-    });
   }
+  const live = {
+    ...status,
+    updating: orbits.updating,
+    update_unlocks_at: orbits.unlocksAt(),
+    not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
+    test_kind: test.kind,
+    addresses: server.problem ? [] : server.addresses(),
+  };
+  for (const w of [window, settingsWindow]) if (w?.isVisible()) w.webContents.send('status', live);
   const what = [status.overhead && 'overhead', status.in_comm_pass && 'in a comm pass'].filter(Boolean).join(' and ');
   tray?.setToolTip(`Satellite Tracker: ${what ? `satellite ${what}` : 'nothing overhead'}`);
 }

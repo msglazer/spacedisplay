@@ -424,14 +424,33 @@ function show(loaded) {
   const time = h('input', { type: 'time', required: true, oninput: () => { draft.daily_update = time.value; changed(); } });
   $('locationFields').replaceChildren(nameField(draft.my_location, () => []), ...placeFields(draft.my_location));
   $('angleFields').replaceChildren(angleField('Overhead angle', draft, 'overhead_deg'), angleField('Comm pass angle', draft, 'comm_deg'));
-  $('updateFields').replaceChildren(
-    field('Daily orbit update', time, { value: () => draft.daily_update }),
-    numberField('Port', draft, 'port', { min: 1024, max: 65535, step: 1, note: () => 'Where other devices read the status. Change it only if another program uses this one.' }));
+  $('updateFields').replaceChildren(field('Daily update', time, { value: () => draft.daily_update }));
+  $('sharingFields').replaceChildren(numberField('Port', draft, 'port', { min: 1024, max: 65535, step: 1, note: () => 'Change it only if another program uses this one.' }));
   $('satelliteList').replaceChildren(...draft.satellites.map(satelliteRow));
   $('groupList').replaceChildren(...draft.groups.map(groupRow));
   $('stationList').replaceChildren(...draft.stations.map(stationRow));
   changed(true);
 }
+
+// ---- What works right away, without Save ----
+
+const clock = (time) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+$('update').addEventListener('click', () => app.updateNow());
+$('testOverhead').addEventListener('click', () => app.test('overhead'));
+$('testComm').addEventListener('click', () => app.test('comm_pass'));
+app.onStatus((s) => {
+  const downloaded = s.orbits_downloaded_at && new Date(s.orbits_downloaded_at);
+  $('downloaded').textContent = s.updating ? 'Downloading…'
+    : downloaded ? `Last downloaded ${downloaded.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${clock(downloaded)}` : 'Nothing downloaded yet';
+  $('update').disabled = s.updating || s.update_unlocks_at > 0;
+  $('unlocks').textContent = !s.updating && s.update_unlocks_at > 0 ? `Available again at ${clock(s.update_unlocks_at)}` : '';
+  $('testing').textContent = s.test_kind ? 'Test running' : '';
+  const lines = s.addresses.map((a) => `${a.url} (${a.adapter})`);
+  if ($('addresses').dataset.shown !== lines.join()) { // left alone otherwise, so the text can be selected
+    $('addresses').dataset.shown = lines.join();
+    $('addresses').replaceChildren(...lines.map((line) => h('li', { textContent: line })));
+  }
+});
 
 // A field with a mistake can only be shown if the line it's in is open.
 document.addEventListener('invalid', (event) => { const line = event.target.closest('details'); if (line) line.open = true; }, true);

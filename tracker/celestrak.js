@@ -187,7 +187,7 @@ export class OrbitStore {
     }
 
     if (this.updating) return { problem: 'Orbits are being downloaded. Try again in a moment.' };
-    if (this.state.stopped) return { problem: 'Downloads are stopped, because CelesTrak gave an unexpected answer. Press Update now in the main window first.' };
+    if (this.state.stopped) return { problem: 'Downloads are stopped, because CelesTrak gave an unexpected answer. Press Update now under Orbit data first.' };
     if (recent.some((s) => s.query === query)) return { problem: 'The last search for this was interrupted. CelesTrak asks to wait 2 hours before trying it again.' };
     const problems = {
       offline: 'CelesTrak can\'t be reached. Check the internet connection.',

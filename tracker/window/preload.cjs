@@ -2,13 +2,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('tracker', {
+  // Both windows, once a second
+  onStatus: (show) => ipcRenderer.on('status', (event, status) => show(status)),
   // Main window
   onConfig: (use) => ipcRenderer.on('config', (event, config) => use(config)),
-  onStatus: (show) => ipcRenderer.on('status', (event, status) => show(status)),
-  updateNow: () => ipcRenderer.send('update-now'),
-  test: (kind) => ipcRenderer.send('test', kind),
   openSettings: () => ipcRenderer.send('open-settings'),
   // Settings page
+  updateNow: () => ipcRenderer.send('update-now'),
+  test: (kind) => ipcRenderer.send('test', kind),
   loadSettings: () => ipcRenderer.invoke('load-settings'),
   saveSettings: (changed, basedOn) => ipcRenderer.invoke('save-settings', changed, basedOn),
   search: (text) => ipcRenderer.invoke('search', text),

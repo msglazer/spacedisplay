@@ -153,16 +153,6 @@ app.onConfig((c) => {
 app.onStatus((s) => {
   latest = s;
   $('problems').replaceChildren(...s.problems.map((p) => element('p', p)));
-  $('downloaded').textContent = s.updating ? 'Downloading…'
-    : s.orbits_downloaded_at ? `Last downloaded ${dayAndTime(s.orbits_downloaded_at)}` : 'Nothing downloaded yet';
-  $('update').disabled = s.updating || s.update_unlocks_at > 0;
-  $('unlocks').textContent = !s.updating && s.update_unlocks_at > 0 ? `Available again at ${clock(s.update_unlocks_at)}` : '';
-  const lines = s.addresses.map((a) => `${a.url} (${a.adapter})`);
-  const list = $('addresses');
-  if (list.dataset.shown !== lines.join()) { // left alone otherwise, so the text can be selected
-    list.dataset.shown = lines.join();
-    list.replaceChildren(...lines.map((line) => element('li', line)));
-  }
   if (globe && !globe.live && (Date.now() - touched > BACK_AFTER || globe.time < Date.now() - 60000 || globe.time > Date.now() + 25 * 3600e3)) globe.backToNow();
   if (!globe || globe.live) refresh();
 });
@@ -182,7 +172,4 @@ $('speeds').addEventListener('click', (event) => {
 for (const button of document.querySelectorAll('.next')) {
   button.addEventListener('click', () => { globe.goTo(Date.parse(button.dataset.starts) + 1000); globe.play(1); refresh(); });
 }
-$('update').addEventListener('click', () => app.updateNow());
-$('testOverhead').addEventListener('click', () => app.test('overhead'));
-$('testComm').addEventListener('click', () => app.test('comm_pass'));
 $('settings').addEventListener('click', () => app.openSettings());

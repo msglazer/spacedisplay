@@ -59,6 +59,8 @@ changes until you press **Save**, and a bad value is pointed out instead of save
 - **Groups**: satellites that share a look, angles or ground stations.
 - **Look**: a symbol, a built-in 3D model or your own GLB (glTF 2) file. Add a file once and use it for any
   number of satellites. Models are drawn much larger than life, facing +Z with +Y away from the Earth.
+- **Orbit data, tests and sharing**: when orbits were downloaded, **Update now**, the test buttons and the
+  address other devices use. The buttons work right away, without Save.
 
 A satellite uses its own value if it has one, then its group's, then the default. **Reset** goes back to
 the group's or default value.
@@ -77,7 +79,7 @@ kept for 2 hours and used instead.
 
 ## Status for other devices
 
-`GET http://<PC address>:8787/api/status`. The app shows the full address. Times are UTC.
+`GET http://<PC address>:8787/api/status`. The settings page shows the full address. Times are UTC.
 
 | Field | Meaning |
 |---|---|
