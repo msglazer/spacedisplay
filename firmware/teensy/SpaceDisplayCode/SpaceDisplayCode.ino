@@ -28,6 +28,14 @@
     display is turned off. 0 (off) itself is not saved: power-up restores the
     last non-zero brightness. Default 100.
 
+  Overhead LED
+    PIN_LED drives the FET on the overhead LED board. The Satellite Tracker
+    app decides when it is on and says so through the ESP32, at least every
+    10 s. After LED_TIMEOUT_MS (30 s) without a message the LED goes off, so
+    it can't stay on when the PC, the Wi-Fi or the ESP32 stops.
+    PIN_LED isn't known yet. Until it is set, the LED command is refused and
+    no pin is driven.
+
   Startup
     All digits count 0000 -> 1111 -> ... -> 9999, then show the stored counts.
 
@@ -59,14 +67,15 @@
       UPTIME                    UPTIME <seconds since boot>
       BRIGHT                    BRIGHT <percent>
       BRIGHT <0-100>            BRIGHT <percent>
+      LED <0|1>                 LED <0|1>
       FW ...                    see "Firmware update" below
       (anything invalid)        ERR <reason>
 
     The Teensy also sends "READY" after boot and an unsolicited
     "COUNTS ..." line whenever a count changes for any reason, so the
-    ESP32 always has the current values, and an unsolicited "UPTIME ..."
-    once a minute. The Teensy owns the counts and works normally with the
-    ESP32 absent.
+    ESP32 always has the current values, an unsolicited "UPTIME ..." once a
+    minute, and "LED 0" when the LED times out. The Teensy owns the counts
+    and works normally with the ESP32 absent.
 
   Firmware update (through the ESP32)
     The ESP32 turns a .hex file into a flash image (offset 0 = 0x60000000)
@@ -93,7 +102,7 @@
 
 // ---------------- Version ----------------
 
-const char FW_VERSION[] = "0.4.2";
+const char FW_VERSION[] = "0.5.0";
 
 // COMMIT refuses images without this exact string.
 __attribute__((used)) const char FW_MARKER[] = "SPACEDISPLAY-TEENSYMM-FW1";
@@ -158,6 +167,15 @@ const uint8_t NUM_ICS        = 16;
 const uint8_t DIGITS_PER_GRP = 4;
 
 const unsigned long STARTUP_STEP_MS = 250;  // time each digit 0..9 is shown at boot
+
+// ---------------- Configuration: overhead LED ----------------
+
+// NOT KNOWN YET: put the Teensy pin that drives the LED board's FET here, instead of -1.
+#ifndef PIN_LED                 // the tests choose their own
+#define PIN_LED -1
+#endif
+const bool          LED_HIGH_IS_ON = true;    // false if the FET needs a low level
+const unsigned long LED_TIMEOUT_MS = 30000;   // off after this long without a message
 
 // Half-period for the bit-banged clock. The TPIC6B595 is slow compared to
 // the Teensy; 200 ns per half cycle (~2.5 MHz) leaves plenty of margin.
@@ -226,6 +244,10 @@ struct SavedBrightness {
 int           brightness       = BRIGHT_MAX;   // percent
 bool          brightDirty      = false;
 unsigned long lastBrightChange = 0;
+
+// Overhead LED state
+bool          ledOn        = false;
+unsigned long lastLedMs    = 0;                // last LED message
 
 // ESP32 link receive buffer
 char     espLine[ESP_LINE_MAX];
@@ -410,6 +432,7 @@ bool readPressed(uint8_t pin) {
 }
 
 void checkPinMap() {
+  if (PIN_LED < 0) Serial.println("Overhead LED: pin not set yet");
   const uint8_t displayPins[6] = { PIN_SER_IN, PIN_SRCK, PIN_RCK, PIN_DIM, 0, 1 };  // 0/1 = ESP32 link
   for (uint8_t i = 0; i < NUM_BUTTONS; i++) {
 #ifdef CORE_NUM_DIGITAL
@@ -429,6 +452,9 @@ void checkPinMap() {
         Serial.printf("WARNING: Button_%u shares pin %u with the display bus or ESP32 link\n",
                       i + 1, buttonPins[i]);
       }
+    }
+    if (buttonPins[i] == PIN_LED) {
+      Serial.printf("WARNING: Button_%u shares pin %d with the overhead LED\n", i + 1, PIN_LED);
     }
   }
 }
@@ -703,6 +729,29 @@ void checkFwTimeout() {
   }
 }
 
+// ---------------- Overhead LED ----------------
+
+void setLed(bool on) {
+  ledOn = on;
+  if (PIN_LED >= 0) digitalWriteFast(PIN_LED, on == LED_HIGH_IS_ON ? HIGH : LOW);
+}
+
+void ledInit() {
+  setLed(false);                  // level first, so it doesn't flash
+  if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
+}
+
+// Reads the clock itself, like checkFwTimeout().
+void checkLedTimeout() {
+  if (ledOn && millis() - lastLedMs >= LED_TIMEOUT_MS) {
+    setLed(false);
+    ESP_SERIAL.print("LED 0\n");
+    Serial.println("Overhead LED: no message for 30 s, turned off");
+  }
+}
+
+// ---------------- ESP32 commands ----------------
+
 // Seconds since boot. Accumulated in 64 bits, because millis() wraps after
 // 49.7 days; loop() calls this often enough never to miss a wrap.
 uint32_t uptimeSeconds() {
@@ -755,6 +804,19 @@ void handleEspCommand(char* line) {
       setBrightness((int)v);
     }
     ESP_SERIAL.printf("BRIGHT %d\n", brightness);
+    return;
+  }
+
+  if (strcmp(cmd, "LED") == 0) {
+    if (arg1 == nullptr || (strcmp(arg1, "0") != 0 && strcmp(arg1, "1") != 0)) {
+      ESP_SERIAL.print("ERR LED must be 0 or 1\n");
+    } else if (PIN_LED < 0) {
+      ESP_SERIAL.print("ERR LED pin not set in the Teensy software\n");
+    } else {
+      setLed(arg1[0] == '1');
+      lastLedMs = millis();
+      ESP_SERIAL.printf("LED %d\n", ledOn ? 1 : 0);
+    }
     return;
   }
 
@@ -827,6 +889,7 @@ void pollEspLink() {
 
 void setup() {
   displayInit();   // first, so the displays don't show garbage
+  ledInit();
 
   Serial.begin(115200);
   while (!Serial && millis() < 3000) { }  // wait up to 3 s for serial monitor
@@ -888,6 +951,7 @@ void loop() {
   checkGroupResets(now);
   pollEspLink();
   checkFwTimeout();
+  checkLedTimeout();
   reportUptime();
 
   // Save once the buttons have been idle for a moment.

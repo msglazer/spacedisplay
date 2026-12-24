@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
+import { Led } from '../led.js';
 import { groundCircle, lookAngles, passCircle, positionAt, readOrbit, Tracker } from '../orbits.js';
 import { isNight, lookFor, rulesFor } from '../rules.js';
 import { checkSettings, EXAMPLE, Settings } from '../settings.js';
@@ -199,6 +200,36 @@ test('a settings file from an older version still works', () => {
   assert.equal(s.problem, null);
   assert.deepEqual([s.current.wall_mode, s.current.dim_from], [false, '22:00']);
   assert.deepEqual([s.current.overhead_km, s.current.satellites[0].overhead_km], [750, 450]); // was an angle
+});
+
+test('the LED message goes out on a change and every 10 seconds, and a silent board is reported', async () => {
+  const sent = [];
+  let board = async () => Response.json({ ok: true });
+  const led = new Led((url) => { sent.push(url); return board(); });
+  const at = async (seconds, on, address = 'board') => { led.update(address, on, seconds * 1000); while (led.sending) await new Promise((resolve) => setImmediate(resolve)); };
+  for (let s = 0; s < 25; s++) await at(s, s >= 5);
+  assert.deepEqual(sent.map((url) => url.replace('http://board/api/overhead?value=', '')), ['0', '1', '1']); // at 0, 5 and 15 s
+  board = async () => { throw new Error('offline'); };
+  await at(25, true);
+  assert.equal(led.problem, null); // one lost message doesn't matter
+  await at(35, true);
+  assert.match(led.problem, /doesn't answer/);
+  board = async () => Response.json({ ok: false, error: 'teensy not responding' }, { status: 503 });
+  await at(45, true);
+  assert.match(led.problem, /teensy not responding/);
+  await at(46, true, null); // turned off in the settings: one last message
+  await at(47, true, null);
+  assert.equal(sent.length, 7);
+  assert.equal(led.problem, null);
+});
+
+test('a satellite only lights the LED if it is allowed to', () => {
+  const start = Date.parse(new Tracker().status(PASSES, () => orbit, Date.parse('2026-12-24T03:00:00Z')).next_overhead.starts_at) + 2000;
+  const at = (more, group) => new Tracker().status({ ...PASSES, groups: [{ name: 'G', led: false }], satellites: [{ ...PASSES.satellites[0], group, ...more }] }, () => orbit, start);
+  assert.equal(at({}).led, true);
+  assert.equal(at({}, 'G').led, false);
+  assert.equal(at({}, 'G').overhead, true);
+  assert.equal(at({ led: true }, 'G').led, true);
 });
 
 test('dimming hours can run past midnight', () => {

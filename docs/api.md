@@ -9,6 +9,9 @@
   - `GET /api/status`, `GET /api/counts`
   - `POST /api/counts/set {group,value}`, `/inc {group}`, `/dec {group}`, `/reset {group}`
   - `POST /api/brightness {value}` (0.5.0); `brightness` in status, null if unsupported
+  - `POST /api/overhead {value}` (0.6.0): 1 or 0 turns the overhead LED on or off. The Teensy turns it off
+    after 30 s without this request, so the Satellite Tracker repeats it every 10 s. `overhead_led` in status
+    is `true`, `false`, or null if it hasn't been set since the Teensy started
   - 400 bad input, 503 Teensy offline / not answering.
 - USB console: `status`, `wifireset`, `> <raw teensy command>`.
 - Heartbeat `GET` every 3 s; Teensy considered offline after 8 s of silence.

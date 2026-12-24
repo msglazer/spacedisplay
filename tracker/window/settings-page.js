@@ -34,8 +34,8 @@ function toDraft(s) {
 
 function toSettings(d) {
   const place = ({ name, latitude, longitude, altitude_m }) => ({ name, latitude, longitude, altitude_m });
-  const shared = ({ color, symbol, model, overhead_km, comm_passes, comm_deg, stations }) => ({
-    color, symbol, model, overhead_km, comm_passes, comm_deg, stations: stations && d.stations.filter((st) => stations.has(st)).map((st) => st.name),
+  const shared = ({ color, symbol, model, overhead_km, comm_passes, comm_deg, led, stations }) => ({
+    color, symbol, model, overhead_km, comm_passes, comm_deg, led, stations: stations && d.stations.filter((st) => stations.has(st)).map((st) => st.name),
   });
   const settings = {
     overhead_km: d.overhead_km,
@@ -48,6 +48,8 @@ function toSettings(d) {
     dim_from: d.dim_from,
     dim_until: d.dim_until,
     night_brightness: d.night_brightness,
+    led_signal: d.led_signal,
+    board_address: d.board_address,
     my_location: place(d.my_location),
     stations: d.stations.map(place),
     groups: d.groups.map((g) => ({ name: g.name, ...shared(g) })),
@@ -186,6 +188,15 @@ function commField(item) {
     },
     note: () => (item.comm_passes === undefined && item.group?.comm_passes === undefined && (isGroup || isGeostationary(altitudes[item.catalog_number]))
       ? `${isGroup ? 'None for geostationary satellites' : 'None, because it is geostationary'}: always in view of the same places` : ''),
+  });
+}
+
+function ledField(item) {
+  const select = h('select', { onchange: () => { item.led = { yes: true, no: false }[select.value]; changed(); } });
+  return field('Lights the LED', select, {
+    value: () => ({ true: 'yes', false: 'no' })[item.led] ?? '',
+    sync: () => fill(select, [['', item.group?.led === undefined ? 'Default (yes)' : `Same as group (${item.group.led ? 'yes' : 'no'})`], ['yes', 'Yes'], ['no', 'No']]),
+    note: () => (draft.led_signal ? 'While it is overhead' : 'While it is overhead, once the LED is turned on below'),
   });
 }
 
@@ -339,6 +350,7 @@ function satelliteRow(sat) {
   overheadField(sat),
   commField(sat),
   angleField(sat),
+  ledField(sat),
   stationsField(sat));
 }
 
@@ -354,6 +366,7 @@ function groupRow(g) {
   overheadField(g),
   commField(g),
   angleField(g),
+  ledField(g),
   stationsField(g),
   checkList('Satellites', {
     all: () => draft.satellites,
@@ -471,6 +484,10 @@ function show(loaded) {
     numberField('Night brightness', draft, 'night_brightness', { min: 5, max: 100, note: () => 'Percent. 100 is not dimmed.' }),
     yesNoField('Start with Windows', 'start_with_windows', loaded.installed ? 'Once you have signed in' : 'Only for the installed app, not with npm start'),
     yesNoField('Then full screen', 'full_screen', 'F11 also turns full screen on and off, and Esc turns it off'));
+  const address = h('input', { type: 'text', required: true, pattern: '[\\w.\\-]+(:\\d{1,5})?', title: 'An address such as 192.168.1.21 or spacedisplay.local', spellcheck: false, oninput: () => { draft.board_address = address.value.trim(); changed(); } });
+  $('boardFields').replaceChildren(
+    yesNoField('Overhead LED', 'led_signal', 'Lights while a satellite is overhead'),
+    field('Board address', address, { value: () => draft.board_address, note: () => 'The same one as on the control page' }));
   $('version').textContent = `Version ${loaded.version}.`;
   $('satelliteList').replaceChildren(...draft.satellites.map(satelliteRow));
   $('groupList').replaceChildren(...draft.groups.map(groupRow));
@@ -491,6 +508,8 @@ app.onStatus((s) => {
   $('update').disabled = s.updating || s.update_unlocks_at > 0;
   $('unlocks').textContent = !s.updating && s.update_unlocks_at > 0 ? `Available again at ${clock(s.update_unlocks_at)}` : '';
   $('testing').textContent = s.test_kind ? 'Test running' : '';
+  $('ledResult').textContent = s.led_result?.text ?? '';
+  $('ledResult').className = s.led_result && !s.led_result.ok ? 'warn' : 'quiet';
   const lines = s.addresses.map((a) => `${a.url} (${a.adapter})`);
   if ($('addresses').dataset.shown !== lines.join()) { // left alone otherwise, so the text can be selected
     $('addresses').dataset.shown = lines.join();

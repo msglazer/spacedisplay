@@ -15,11 +15,16 @@ Text lines ending `\n`, groups 1–4:
 | `SET <g> <v>` / `INC <g>` / `DEC <g>` / `RESET <g>` | `COUNTS ...` |
 | `UPTIME` | `UPTIME <seconds>` (Teensy 0.3.0+) |
 | `BRIGHT` / `BRIGHT <0-100>` | `BRIGHT <percent>` (Teensy 0.4.0+) |
+| `LED <0\|1>` | `LED <0\|1>` (Teensy 0.5.0+) |
 | invalid | `ERR <reason>` |
 
 Every command gets exactly one reply, in order. The ESP32 sends `PING` after each web command: once
 `PONG` arrives, the command's own reply has been received, not just an earlier `COUNTS` (ESP32 0.5.1+). The Teensy also sends `READY` at boot and an
 unsolicited `COUNTS ...` whenever a count changes for any reason, and `UPTIME ...` once a minute.
+
+Overhead LED (Teensy 0.5.0, ESP32 0.6.0): the Teensy turns it off after 30 s without an `LED` command and
+then sends `LED 0` by itself, so the sender has to repeat `LED 1`. Until the LED's pin is set in the sketch,
+the reply is `ERR LED pin not set in the Teensy software`.
 
 Uptime (Teensy 0.3.0, ESP32 0.4.0): `/api/status` has `uptime_s` (ESP32) and `teensy.uptime_s` +
 `teensy.uptime_age_s` (last value the Teensy reported; null if none). Both are counted in 64 bits,

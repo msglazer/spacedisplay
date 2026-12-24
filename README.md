@@ -15,7 +15,7 @@ Two MicroMod processors share the work:
 | `firmware/teensy/SpaceDisplayCode/` | Teensy sketch |
 | `firmware/esp32/SpaceDisplay_ESP32/` | ESP32 sketch |
 | `web/index.html` | Control page: open it in a browser, nothing to install |
-| `tracker/` | Satellite Tracker, a Windows app: shows which satellites are overhead or in a comm pass ([how to run it](tracker/README.md)) |
+| `tracker/` | Satellite Tracker, a Windows app: shows which satellites are overhead or in a comm pass, and lights the display's overhead LED ([how to run it](tracker/README.md)) |
 | `tools/` | Windows scripts to build and upload the Teensy sketch |
 | `hardware/` | Pin map (PCB files still to be added) |
 | `docs/` | [Setup](docs/setup.md), [serial link](docs/serial-protocol.md), [API](docs/api.md), [hardware test log](docs/hardware-log.md) |

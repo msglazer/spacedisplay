@@ -23,7 +23,8 @@ inline void delay(uint32_t ms) { clockMs += ms; }
 inline int  digitalRead(uint8_t pin) { return pinLow[pin] ? LOW : HIGH; }
 inline void delayNanoseconds(uint32_t) {}
 inline void pinMode(uint8_t, uint8_t) {}
-inline void digitalWriteFast(uint8_t, bool) {}
+inline bool pinLevel[64];
+inline void digitalWriteFast(uint8_t pin, bool level) { pinLevel[pin] = level; }
 inline void analogWriteResolution(int) {}
 inline void analogWriteFrequency(uint8_t, float) {}
 inline void analogWrite(uint8_t, int) {}
