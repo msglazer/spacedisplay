@@ -25,7 +25,7 @@ export class StatusServer {
     });
     this.server.on('error', (error) => {
       this.problem = error.code === 'EADDRINUSE'
-        ? `Port ${port} is used by another program, so other devices can't read the status. Change "port" in the settings.`
+        ? `Port ${port} is used by another program, so other devices can't read the status. Change the port in the settings.`
         : `Other devices can't read the status: ${error.message}`;
     });
     this.server.listen(port);

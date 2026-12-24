@@ -2,7 +2,7 @@
 //
 //   settings.js   the settings file        orbits.js   overhead, comm pass, next pass
 //   celestrak.js  orbit downloads          server.js   status for other devices
-//   rules.js      which settings apply     window/     what you see: the globe and the panel
+//   rules.js      which settings apply     window/     what you see: globe, panel, settings page
 //
 // The window works out positions itself, with the same orbits.js, so that it can move smoothly and
 // look ahead. What other devices get always comes from here.
@@ -12,12 +12,12 @@
 //
 // Settings and orbit data are in %APPDATA%\Satellite Tracker, not in the repo.
 
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, shell, Tray } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OrbitStore } from './celestrak.js';
-import { Tracker } from './orbits.js';
+import { averageAltitude, Tracker } from './orbits.js';
 import { lookFor, MODELS } from './rules.js';
 import { StatusServer } from './server.js';
 import { Settings } from './settings.js';
@@ -29,9 +29,10 @@ const TYPES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.xml': 'text/xml',
 };
 
-let settings, orbits, tracker, server, window, tray, ownModels;
+let settings, orbits, tracker, server, window, settingsWindow, tray, ownModels;
 let status = null;                  // what other devices get
 let test = { kind: null, until: 0 }; // kind: 'overhead' or 'comm_pass'
+let timer;
 let quitting = false;
 let saidStillRunning = false;
 let shownConfig = null;             // the settings and orbits the window has
@@ -53,29 +54,51 @@ async function serveFile(request) {
   }
 }
 
+/** Says what is wrong with a model file, or null if it can be used. */
+function checkModel(full) {
+  const name = path.basename(full);
+  try {
+    const f = fs.openSync(full);
+    const start = Buffer.alloc(12); // "glTF", version, file length
+    fs.readSync(f, start);
+    const { size } = fs.fstatSync(f);
+    fs.closeSync(f);
+    if (start.toString('latin1', 0, 4) !== 'glTF' || start.readUInt32LE(4) !== 2) return `Model ${name} isn't a GLB (glTF 2) file.`;
+    return start.readUInt32LE(8) === size ? null : `Model ${name} is incomplete. Try copying it again.`;
+  } catch {
+    return `Model ${name} isn't in the models folder (${path.dirname(full)}).`;
+  }
+}
+
 /** Returns the user's own models that can't be used, as file name -> what is wrong. */
 function checkModels(s) {
-  const wrong = {};
-  for (const name of s.satellites.map((sat) => lookFor(sat, s).model)) {
-    if (!name || MODELS.includes(name)) continue;
-    try {
-      const f = fs.openSync(path.join(ownModels, name));
-      const start = Buffer.alloc(12); // "glTF", version, file length
-      fs.readSync(f, start);
-      const { size } = fs.fstatSync(f);
-      fs.closeSync(f);
-      if (start.toString('latin1', 0, 4) !== 'glTF' || start.readUInt32LE(4) !== 2) wrong[name] = `Model ${name} isn't a GLB (glTF 2) file.`;
-      else if (start.readUInt32LE(8) !== size) wrong[name] = `Model ${name} is incomplete. Try copying it again.`;
-    } catch {
-      wrong[name] = `Model ${name} isn't in the models folder (${ownModels}).`;
-    }
+  const names = new Set(s.satellites.map((sat) => lookFor(sat, s).model).filter((m) => m && !MODELS.includes(m)));
+  return Object.fromEntries([...names].map((name) => [name, checkModel(path.join(ownModels, name))]).filter(([, wrong]) => wrong));
+}
+
+const listModels = () => fs.readdirSync(ownModels).filter((name) => /\.glb$/i.test(name));
+
+/** Lets the user choose GLB files, and copies them to the models folder. */
+async function addModels() {
+  const { filePaths } = await dialog.showOpenDialog(settingsWindow, {
+    title: 'Add 3D models', filters: [{ name: '3D model (GLB)', extensions: ['glb'] }], properties: ['openFile', 'multiSelections'],
+  });
+  const problems = [];
+  for (const from of filePaths) {
+    const to = path.join(ownModels, path.basename(from));
+    const wrong = checkModel(from);
+    if (wrong) problems.push(wrong);
+    else if (fs.existsSync(to)) problems.push(`There is already a model called ${path.basename(to)}. Rename the new one, or delete the old one from the models folder.`);
+    else fs.copyFileSync(from, to);
   }
-  return wrong;
+  return { models: listModels(), problem: problems.join(' ') };
 }
 
 function tick() {
   settings.reload();
-  const s = settings.current;
+  const all = settings.current;
+  // Hidden satellites are left out of everything. Colors are filled in first, as they go by position.
+  const s = { ...all, satellites: all.satellites.map((sat) => ({ ...sat, color: lookFor(sat, all).color })).filter((sat) => !sat.hidden) };
   server.use(s.port);
 
   const numbers = s.satellites.map((sat) => sat.catalog_number);
@@ -89,7 +112,7 @@ function tick() {
   const badModels = checkModels(s);
   const problems = [
     settings.problem,
-    orbits.state.stopped && `Orbit updates stopped: CelesTrak gave an unexpected answer (${orbits.state.stopped.why}). Using the saved orbits until you press Update now.`,
+    orbits.state.stopped && `Orbit updates stopped: CelesTrak gave an unexpected answer (${orbits.state.stopped.why}). Using the saved orbits until you press Update now in the settings.`,
     orbits.state.offline_at && 'CelesTrak can\'t be reached. Using the saved orbits, and trying again within 2 hours.',
     orbits.saveProblem,
     ...Object.values(badModels),
@@ -107,15 +130,16 @@ function tick() {
       shownConfig = JSON.stringify(config);
       window.webContents.send('config', config);
     }
-    window.webContents.send('status', {
-      ...status,
-      updating: orbits.updating,
-      update_unlocks_at: orbits.unlocksAt(),
-      not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
-      test_kind: test.kind,
-      addresses: server.problem ? [] : server.addresses(),
-    });
   }
+  const live = {
+    ...status,
+    updating: orbits.updating,
+    update_unlocks_at: orbits.unlocksAt(),
+    not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
+    test_kind: test.kind,
+    addresses: server.problem ? [] : server.addresses(),
+  };
+  for (const w of [window, settingsWindow]) if (w?.isVisible()) w.webContents.send('status', live);
   const what = [status.overhead && 'overhead', status.in_comm_pass && 'in a comm pass'].filter(Boolean).join(' and ');
   tray?.setToolTip(`Satellite Tracker: ${what ? `satellite ${what}` : 'nothing overhead'}`);
 }
@@ -151,7 +175,39 @@ function showWindow() {
   window.loadURL('app://tracker/window/index.html');
 }
 
-function openSettings() {
+function showSettings() {
+  if (settingsWindow) {
+    if (settingsWindow.isMinimized()) settingsWindow.restore();
+    settingsWindow.focus();
+    return;
+  }
+  settingsWindow = new BrowserWindow({
+    width: 1040,
+    height: 860,
+    minWidth: 860,
+    minHeight: 480,
+    title: 'Satellite Tracker settings',
+    backgroundColor: '#0b1120',
+    icon: file('icon.png'),
+    webPreferences: { preload: file('window/preload.cjs'), spellcheck: false },
+  });
+  settingsWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  settingsWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  settingsWindow.webContents.on('will-prevent-unload', (event) => { // there are unsaved changes
+    const choice = dialog.showMessageBoxSync(settingsWindow, {
+      type: 'question', message: 'Discard your changes to the settings?', buttons: ['Keep editing', 'Discard'], cancelId: 0, noLink: true,
+    });
+    if (choice === 1) event.preventDefault();
+    else quitting = false;
+  });
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+    if (quitting) app.quit();
+  });
+  settingsWindow.loadURL('app://tracker/window/settings.html');
+}
+
+function openSettingsFile() {
   if (process.platform === 'win32') spawn('notepad.exe', [settings.file], { detached: true, stdio: 'ignore' }).unref();
   else shell.openPath(settings.file);
 }
@@ -160,7 +216,16 @@ if (!app.requestSingleInstanceLock()) {
   app.quit(); // already running: that copy shows its window instead
 } else {
   app.on('second-instance', showWindow);
-  app.on('before-quit', () => { quitting = true; window?.destroy(); }); // without waiting for the globe
+  app.on('before-quit', (event) => {
+    quitting = true;
+    if (settingsWindow) { // it may have unsaved changes, so let it ask first
+      event.preventDefault();
+      settingsWindow.close();
+    } else {
+      clearInterval(timer); // or it would use the window and icon after they are gone
+      window?.destroy(); // without waiting for the globe
+    }
+  });
   app.on('window-all-closed', () => {}); // keep running
   app.whenReady().then(() => {
     const folder = app.getPath('userData');
@@ -181,14 +246,43 @@ if (!app.requestSingleInstanceLock()) {
       test = { kind, until: Date.now() + TEST_LENGTH };
       tick();
     });
-    ipcMain.on('open-settings', openSettings);
+    ipcMain.on('open-settings', showSettings);
+    ipcMain.on('open-settings-file', openSettingsFile);
     ipcMain.on('open-models', () => shell.openPath(ownModels));
+    ipcMain.handle('load-settings', () => {
+      settings.reload();
+      const numbers = settings.current.satellites.map((sat) => sat.catalog_number);
+      return {
+        settings: settings.current,
+        based_on: settings.lastText,
+        problem: settings.problem,
+        models: listModels(),
+        altitudes: Object.fromEntries(numbers.filter((n) => orbits.orbit(n)).map((n) => [n, averageAltitude(orbits.orbit(n))])),
+      };
+    });
+    ipcMain.handle('save-settings', (event, changed, basedOn) => {
+      const problem = settings.save(changed, basedOn);
+      tick();
+      return { problem, based_on: settings.lastText };
+    });
+    ipcMain.handle('search', async (event, text) => {
+      const { orbits: found, problem } = await orbits.search(text);
+      if (problem) return { problem };
+      found.sort((a, b) => a.OBJECT_NAME.localeCompare(b.OBJECT_NAME, 'en', { numeric: true }));
+      return {
+        total: found.length,
+        found: found.slice(0, 100).map((o) => ({
+          name: o.OBJECT_NAME, catalog_number: Number(o.NORAD_CAT_ID), altitude: averageAltitude(o), launched: o.OBJECT_ID?.slice(0, 4) ?? '',
+        })),
+      };
+    });
+    ipcMain.handle('add-models', addModels);
 
     Menu.setApplicationMenu(null);
     tray = new Tray(nativeImage.createFromPath(file('icon.png')).resize({ width: 32, height: 32 }));
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open', click: showWindow },
-      { label: 'Edit settings file', click: openSettings },
+      { label: 'Settings', click: showSettings },
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
     ]));
@@ -196,6 +290,6 @@ if (!app.requestSingleInstanceLock()) {
 
     tick();
     showWindow();
-    setInterval(tick, 1000);
+    timer = setInterval(tick, 1000);
   });
 }

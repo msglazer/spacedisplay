@@ -1,0 +1,20 @@
+/* Shared by both windows. */
+:root {
+  color-scheme: dark;
+  --bg: #0b1120; --panel: #131b2e; --line: #26324d; --text: #e9eef8; --quiet: #9aa8c4;
+  --overhead: #ffc35c; --comm: #5fd6c4; --bad: #ff9d92; --button: #223050; --button-hover: #2d3e66;
+  font: clamp(14px, .55vw + 7px, 26px)/1.45 "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--button-hover) transparent; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+p, h1, h2, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+[hidden] { display: none !important; }
+.quiet { color: var(--quiet); }
+.warn { color: var(--bad); }
+button { font: inherit; color: var(--text); background: var(--button); border: 1px solid var(--line); border-radius: .5rem; padding: .3rem .8rem; cursor: pointer; }
+button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--button-hover); }
+button:disabled { opacity: .5; cursor: default; }
+button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+:focus-visible { outline: 3px solid var(--comm); outline-offset: 2px; }

@@ -68,7 +68,7 @@ export class Globe {
 
     this.widget = new C.CesiumWidget(container, {
       baseLayer: C.ImageryLayer.fromProviderAsync(C.SingleTileImageryProvider.fromUrl('earth-day.jpg')),
-      creditContainer: document.getElementById('credits'),
+      creditContainer: document.createElement('div'), // the credits are on the settings page
       requestRenderMode: true, // draws only when something moves
       maximumRenderTimeChange: 0.1,
       scene3DOnly: true,

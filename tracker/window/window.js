@@ -1,6 +1,6 @@
 // Fills in the panel and ties it to the globe. main.js sends the status once a second. While the
 // globe is looking ahead, the status for that time is worked out here instead, with the same code.
-import { passCircle, Tracker } from '../orbits.js';
+import { groundRadius, Tracker } from '../orbits.js';
 import { lookFor, rulesFor } from '../rules.js';
 import { Globe } from './globe.js';
 
@@ -53,14 +53,7 @@ function showPass(id, now, active, endOf, next, testing, nothing) {
   button.dataset.starts = next?.starts_at ?? '';
 }
 
-/** How far from a place a satellite can be, on the ground, and still be in a pass. */
-function groundReach(place, angle, altitude) {
-  const north = passCircle(place, angle, 6371 + altitude, 1)?.[0];
-  if (!north) return 'never';
-  const [a, b] = [[place.longitude, place.latitude], north].map(([lon, lat]) => [lon * Math.PI / 180, lat * Math.PI / 180]);
-  const angleBetween = Math.acos(Math.min(1, Math.sin(a[1]) * Math.sin(b[1]) + Math.cos(a[1]) * Math.cos(b[1]) * Math.cos(a[0] - b[0])));
-  return `within ${(Math.round(angleBetween * 6371 / 10) * 10).toLocaleString()} km`;
-}
+const within = (angle, altitude) => `within ${(Math.round(groundRadius(angle, altitude) / 10) * 10).toLocaleString()} km`;
 
 /** Updates a satellite's entry in the list. The button itself stays, or a click could miss it. */
 function fillSatellite(li, s, now, notFound) {
@@ -89,8 +82,8 @@ function fillSatellite(li, s, now, notFound) {
     lines.push(...[
       `${Math.abs(s.elevation_deg).toFixed(1)}° ${s.elevation_deg < 0 ? 'below' : 'above'} the horizon at ${home.name}`,
       `${s.altitude_km.toLocaleString()} km high, orbit data from ${dayAndTime(s.orbit_time)}`,
-      `Overhead above ${rules.overhead_deg}°: ${groundReach(home, rules.overhead_deg, s.altitude_km)} of ${home.name}`,
-      rules.stations.length ? `Comm pass above ${rules.comm_deg}°: ${groundReach(rules.stations[0], rules.comm_deg, s.altitude_km)} of a ground station` : 'No ground stations',
+      `Overhead above ${rules.overhead_deg}°: ${within(rules.overhead_deg, s.altitude_km)} of ${home.name}`,
+      rules.stations.length ? `Comm pass above ${rules.comm_deg}°: ${within(rules.comm_deg, s.altitude_km)} of a ground station` : 'No ground stations',
     ].map((line) => element('p', line)));
   }
   more.replaceChildren(...lines);
@@ -160,16 +153,6 @@ app.onConfig((c) => {
 app.onStatus((s) => {
   latest = s;
   $('problems').replaceChildren(...s.problems.map((p) => element('p', p)));
-  $('downloaded').textContent = s.updating ? 'Downloading…'
-    : s.orbits_downloaded_at ? `Last downloaded ${dayAndTime(s.orbits_downloaded_at)}` : 'Nothing downloaded yet';
-  $('update').disabled = s.updating || s.update_unlocks_at > 0;
-  $('unlocks').textContent = !s.updating && s.update_unlocks_at > 0 ? `Available again at ${clock(s.update_unlocks_at)}` : '';
-  const lines = s.addresses.map((a) => `${a.url} (${a.adapter})`);
-  const list = $('addresses');
-  if (list.dataset.shown !== lines.join()) { // left alone otherwise, so the text can be selected
-    list.dataset.shown = lines.join();
-    list.replaceChildren(...lines.map((line) => element('li', line)));
-  }
   if (globe && !globe.live && (Date.now() - touched > BACK_AFTER || globe.time < Date.now() - 60000 || globe.time > Date.now() + 25 * 3600e3)) globe.backToNow();
   if (!globe || globe.live) refresh();
 });
@@ -189,8 +172,4 @@ $('speeds').addEventListener('click', (event) => {
 for (const button of document.querySelectorAll('.next')) {
   button.addEventListener('click', () => { globe.goTo(Date.parse(button.dataset.starts) + 1000); globe.play(1); refresh(); });
 }
-$('update').addEventListener('click', () => app.updateNow());
-$('testOverhead').addEventListener('click', () => app.test('overhead'));
-$('testComm').addEventListener('click', () => app.test('comm_pass'));
 $('settings').addEventListener('click', () => app.openSettings());
-$('models').addEventListener('click', () => app.openModels());
