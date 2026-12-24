@@ -17,7 +17,8 @@ and when the next one is. It shares that with other devices on your home network
 The app now starts when you sign in to Windows, full screen, on the monitor it was on last. Both can
 be turned off in the settings. After a restart, Windows waits for you to sign in first.
 
-To get a newer version, do the same again. Your settings and orbits stay, also if you uninstall the app.
+To get a newer version, do the same again. The installer removes the old version first, and puts the new one
+in the same place. Your settings and orbits stay, also if you uninstall the app.
 
 ## Run it from the code
 

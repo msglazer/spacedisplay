@@ -45,7 +45,8 @@
       "icon": "icon.png"
     },
     "nsis": {
-      "artifactName": "Satellite-Tracker-Setup-${version}.exe"
+      "artifactName": "Satellite-Tracker-Setup-${version}.exe",
+      "include": "installer.nsh"
     }
   }
 }

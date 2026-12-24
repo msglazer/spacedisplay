@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # TEMPORARY
 
 concurrency:
   group: installer-${{ github.ref }}
@@ -41,14 +42,72 @@ jobs:
         run: |
           $setup = (Get-Item dist/*Setup*.exe).FullName
           $data = "$env:APPDATA/Satellite Tracker"
+          $app = "$env:LOCALAPPDATA/Programs/satellite-tracker"
           New-Item -ItemType Directory $data | Out-Null
           node -e "import('./settings.js').then(({ EXAMPLE }) => console.log(JSON.stringify({ ...EXAMPLE, satellites: [], port: 8790 })))" | Set-Content "$data/settings.json"
           foreach ($time in 'first', 'second') {
             Start-Process $setup /S -Wait
-            Start-Process "$env:LOCALAPPDATA/Programs/satellite-tracker/Satellite Tracker.exe" '--disable-gpu --disable-software-rasterizer'
+            Start-Process "$app/Satellite Tracker.exe" '--disable-gpu --disable-software-rasterizer'
             curl.exe --silent --show-error --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8790/api/status
             if ($LASTEXITCODE) { throw "No answer after the $time install" }
+            if (Test-Path "$app/old.txt") { throw 'The old version was not removed' }
+            Set-Content "$app/old.txt" 'This has to be gone after the second install'
           }
+          $installed = @(Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/* | Where-Object DisplayName -like 'Satellite Tracker*')
+          if ($installed.Count -ne 1) { throw "Windows lists the app $($installed.Count) times" }
+          if (Test-Path "$env:LOCALAPPDATA/satellite-tracker-updater") { throw 'The installer left a copy of itself' }
+      # TEMPORARY: the real 0.5.0 updated to this version, to see what is left.
+      - name: Update from 0.5.0
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          $app = "$env:LOCALAPPDATA/Programs/satellite-tracker"
+          $data = "$env:APPDATA/Satellite Tracker"
+          function Remove-App {
+            Start-Process "$app/Uninstall Satellite Tracker.exe" /S -Wait
+            foreach ($i in 1..60) { if (Test-Path "$app/Satellite Tracker.exe") { Start-Sleep 1 } }
+            Start-Sleep 3
+          }
+          function Show($title) {
+            Write-Output "::group::$title" "=== $title"
+            Write-Output '-- folders'
+            Get-ChildItem $env:LOCALAPPDATA, "$env:LOCALAPPDATA/Programs", $env:APPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)} -Directory | Where-Object Name -like '*satellite*' | ForEach-Object { $f = Get-ChildItem $_ -Recurse -File; "$($_.FullName): $($f.Count) files, $([math]::Round(($f | Measure-Object Length -Sum).Sum / 1MB)) MB" }
+            if (Test-Path "$app/Satellite Tracker.exe") { "exe version $((Get-Item "$app/Satellite Tracker.exe").VersionInfo.ProductVersion)" }
+            Write-Output '-- installed apps'
+            Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*, HKLM:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*, HKLM:/Software/WOW6432Node/Microsoft/Windows/CurrentVersion/Uninstall/* | Where-Object DisplayName -like '*satellite*' | ForEach-Object { "$($_.DisplayName) | $($_.DisplayVersion) | $($_.UninstallString)" }
+            Write-Output '-- shortcuts'
+            $shell = New-Object -ComObject WScript.Shell
+            Get-ChildItem ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('CommonDesktopDirectory')), ([Environment]::GetFolderPath('StartMenu')), ([Environment]::GetFolderPath('CommonStartMenu')) -Recurse -Filter *.lnk | Where-Object Name -like '*satellite*' | ForEach-Object { "$($_.FullName) -> $($shell.CreateShortcut($_.FullName).TargetPath)" }
+            Write-Output '-- starts with Windows'
+            (Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).PSObject.Properties | Where-Object Value -like '*satellite*' | ForEach-Object { "$($_.Name) = $($_.Value)" }
+            Write-Output '-- running'
+            Get-Process 'Satellite Tracker' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) started $($_.StartTime.ToString('HH:mm:ss')) $($_.Path)" }
+            if (Test-Path "$data/settings.json") { "settings: $((Get-FileHash "$data/settings.json").Hash.Substring(0, 12))" }
+            Write-Output '::endgroup::'
+          }
+          function Start-App {
+            Start-Process "$app/Satellite Tracker.exe" '--disable-gpu --disable-software-rasterizer'
+            curl.exe --silent --show-error --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors -o NUL http://127.0.0.1:8790/api/status
+            "app answers: $($LASTEXITCODE -eq 0)"
+          }
+          Remove-App
+          Remove-Item "$env:LOCALAPPDATA/satellite-tracker-updater" -Recurse -ErrorAction SilentlyContinue
+          Show 'nothing installed'
+          curl.exe -sSfL -H "Authorization: Bearer $env:TOKEN" -o old.bin https://api.github.com/repos/${{ github.repository }}/actions/artifacts/17786404978/zip
+          if ((Get-Content old.bin -AsByteStream -TotalCount 2) -join ' ' -eq '80 75') { Rename-Item old.bin old.zip; Expand-Archive old.zip old; $old = (Get-Item old/*.exe).FullName } else { Rename-Item old.bin old.exe; $old = (Get-Item old.exe).FullName }
+          "old installer: $((Get-Item $old).VersionInfo.ProductVersion)"
+          Start-Process $old /S -Wait
+          Start-App
+          $before = Get-ChildItem $app -Recurse -File | ForEach-Object { $_.FullName }
+          Show 'after installing 0.5.0'
+          Start-Process (Get-Item dist/*Setup*.exe).FullName /S -Wait
+          "files of 0.5.0 that the new version doesn't have: $(@($before | Where-Object { -not (Test-Path $_) }).Count)"
+          Start-App
+          Show 'after updating to this version'
+          Remove-App
+          Show 'after uninstalling'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: tracker/dist/*Setup*.exe
