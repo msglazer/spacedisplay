@@ -1,5 +1,8 @@
 # Setup: build and upload
 
+This is for the board. To install or run the Satellite Tracker, see
+[its README](../tracker/README.md).
+
 ## First build on a new machine
 
 Windows, in PowerShell. The builds are checked on GitHub (Linux), but these steps have not yet been
@@ -98,18 +101,27 @@ arduino-cli compile --profile esp32 --upload -p <port> firmware/esp32/SpaceDispl
 First start: join the `SpaceDisplay-Setup` hotspot and pick your Wi-Fi network. Then
 `http://spacedisplay.local/api/status` should answer.
 
-## Automatic compile check
+## Automatic checks
 
-GitHub compiles both sketches on every pull request and every push to `main`
-(`.github/workflows/compile.yml`), with the versions in each `sketch.yaml`. The ESP32 build uses the
+GitHub runs these on every pull request and every push to `main`:
+
+| Workflow in `.github/workflows/` | What it does |
+|---|---|
+| `compile.yml` | Compiles both sketches |
+| `test.yml` | Runs the [quick logic checks](#quick-logic-checks) and the tracker's tests |
+| `installer.yml` | Builds the tracker's Windows installer and tries it, only when the tracker changed |
+
+The sketches are compiled with the versions in each `sketch.yaml`. The ESP32 build uses the
 placeholder password from `secrets.example.h`, so don't flash a build made there. The arduino-cli
-version is set in the workflow file. The check can't tell whether the buttons, displays or Wi-Fi
+version is set in the workflow file. These checks can't tell whether the buttons, displays or Wi-Fi
 work; test those on the board.
 
 ## Quick logic checks
 
 `make -C tests` (Linux or WSL, needs only `g++` and `make`) runs the Teensy sketch's logic on a PC:
-buttons, limits, digits, resets, saving and serial commands. GitHub runs it on every pull request.
+buttons, limits, digits, resets, saving and serial commands. The
+tracker's tests are separate: `npm test` in `tracker/` (`npm.cmd test` in PowerShell).
+
 If the sketch starts using a new Arduino function and this stops compiling, add a one-line stand-in
 to `tests/Arduino.h`.
 

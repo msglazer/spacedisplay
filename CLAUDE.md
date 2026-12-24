@@ -1,6 +1,6 @@
 # SpaceDisplay project
 
-Custom PCB with two MicroMod processors:
+A display board and a satellite tracking app. The board is a custom PCB with two MicroMod processors:
 - **Teensy MicroMod** (`firmware/teensy/SpaceDisplayCode/`): owns everything. 8 buttons, 16 TPIC6B595
   shift registers driving 16 seven-segment digits, counts saved in EEPROM.
 - **SparkFun MicroMod ESP32** (`firmware/esp32/SpaceDisplay_ESP32/`): Wi-Fi bridge only. HTTP/JSON API,
@@ -14,7 +14,7 @@ The user is an engineer. Each sketch's header comment documents its behaviour in
 read those first.
 
 Read when relevant:
-- `docs/setup.md`: build, upload, first-time Wi-Fi setup
+- `docs/setup.md`: build, upload, first-time Wi-Fi setup, what GitHub checks automatically
 - `docs/serial-protocol.md`: commands between the boards
 - `docs/api.md`: HTTP API, Wi-Fi behaviour, Teensy update over Wi-Fi, control page
 - `docs/hardware-log.md`: what was tested on hardware, known issues, network notes
@@ -30,11 +30,13 @@ Read when relevant:
 - Run `npm test` in `tracker/` after changing the tracker, and keep those tests small too. It must follow
   CelesTrak's rules (top of `celestrak.js`): never ask for the same data twice within 2 hours, tests
   and experiments included. The user's real location stays in their settings file, never in the repo.
+- When the tracker's settings, status JSON or behaviour change, update `tracker/README.md` too.
 - Passwords go in `secrets.h` (ignored by git). Never print or commit them. When adding one, add a
   placeholder to `secrets.example.h`.
 - A change to the serial link touches both sketches, their headers and `docs/serial-protocol.md`;
   an API change also touches `web/index.html` and `docs/api.md`.
-- Bump `FW_VERSION` (Teensy) or `FIRMWARE_VERSION` (ESP32) for each release.
+- Bump `FW_VERSION` (Teensy) or `FIRMWARE_VERSION` (ESP32) for each release, and
+  `version` in `tracker/package.json` for the tracker.
 - Every Teensy version must keep the updater code and the marker `SPACEDISPLAY-TEENSYMM-FW1`, or
   Wi-Fi updates stop working.
 - Close Arduino IDE 2 before editing a sketch it has open: its auto-save overwrites outside edits.

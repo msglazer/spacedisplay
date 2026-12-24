@@ -11,7 +11,11 @@
     Board         : Tools > Board > ESP32 Arduino > SparkFun ESP32 MicroMod
     Libraries     : WiFiManager by tzapu      (Library Manager)
                     ArduinoJson by Benoit Blanchon, v7.x (Library Manager)
-    Partition     : any scheme with OTA (the default scheme has it)
+    Flash size    : 16 MB, with the 3 MB app / 9.9 MB FATFS partition scheme. Both
+                    are needed: the defaults are for 4 MB, and Teensy updates over
+                    Wi-Fi use the FATFS part.
+    Exact versions and board options are in sketch.yaml. arduino-cli uses them
+    with --profile esp32 (see docs/setup.md).
 
   ---------------------------------------------------------------------------
   Teensy link (Serial1, 115200 8N1)

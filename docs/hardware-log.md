@@ -1,7 +1,7 @@
 # Hardware test log and known issues
 
-What was tested on the real boards, and when. Carried over from the project notes, so paths and
-commands are as they were at the time.
+What was tested on the real boards, and when. The Satellite Tracker isn't covered here. Carried over
+from the project notes, so paths and commands are as they were at the time.
 
 - Teensy sketch: compiles without warnings (teensy:avr 1.62.0), uploaded with arduino-cli,
   boots on hardware. Counters confirmed working by the user; saved counts load from EEPROM
@@ -33,6 +33,9 @@ commands are as they were at the time.
 - **Known issue:** USB auto-reset into download mode is unreliable ("Wrong boot mode detected
   (0x13)"). Workaround: hold BOOT (GPIO0 low) while the upload connects. Cause not confirmed;
   suspects are the DTR -> GPIO0 path and a missing/small capacitor on EN.
+- **Known issue** (found on a PC, not seen on the board): if a byte is lost on the serial link during a
+  Teensy Wi-Fi update, the update can stop with an error instead of sending that block again. The Teensy
+  keeps its old program, so just start the update again.
 - Fixed in ESP32 0.5.1 (found and checked on a PC, not yet on the board): a web request within a few
   ms of the 3 s heartbeat could answer with the counts from before the change.
 - Fixed in Teensy 0.4.2 (found and checked on a PC, not yet on the board): a brightness set less than
@@ -60,9 +63,9 @@ commands are as they were at the time.
 ## Next steps
 
 1. 192.168.1.21 is reserved for the ESP32 (MAC 34:98:7a:4c:b3:c0) in UniFi since 2026-12-17;
-   confirmed: it got .21 after a reboot. Always use the full ESP32 FQBN above, OTA builds included: the core defaults to 4 MB, and
-   both options together give two 3 MB OTA app slots + 9.9 MB FATFS. OTA can't change the
-   layout. `OTA_PASSWORD` is in `secrets.h` (not in git); don't print it.
+   confirmed: it got .21 after a reboot. Always build with `--profile esp32`, OTA builds included: the
+   core defaults to 4 MB, and the two flash options in `sketch.yaml` together give two 3 MB OTA app
+   slots + 9.9 MB FATFS. OTA can't change the layout. `OTA_PASSWORD` is in `secrets.h` (not in git); don't print it.
 2. Teensy updates: `tools\teensy_update_wifi.ps1` (user types the password). Bump `FW_VERSION` each release.
 3. Fix the ESP32 auto-reset circuit (see known issue).
 4. More features will be added over the same UART protocol beyond the display counts.
