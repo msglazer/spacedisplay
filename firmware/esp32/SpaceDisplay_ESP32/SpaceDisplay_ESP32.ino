@@ -27,7 +27,9 @@
   Wi-Fi setup
     On boot the ESP32 tries the saved network. If there is none, or it
     can't connect, it opens a setup hotspot named PORTAL_AP_NAME. Join it
-    from a phone or laptop, pick your network, enter the password, save.
+    from a phone or laptop with PORTAL_PASSWORD (in secrets.h), pick your
+    network, enter its password, save. The hotspot always needs a password,
+    because WiFiManager's setup pages can also install firmware.
     The Teensy link keeps working while the portal is open.
 
     Rejoining after a drop (e.g. the access point restarts):
@@ -107,21 +109,22 @@
 #include <ArduinoJson.h>
 #include <FFat.h>
 
-// OTA_PASSWORD lives in secrets.h, which git ignores.
+// OTA_PASSWORD and PORTAL_PASSWORD live in secrets.h, which git ignores.
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
-#error "secrets.h is missing: copy secrets.example.h to secrets.h and set OTA_PASSWORD"
+#error "secrets.h is missing: copy secrets.example.h to secrets.h and set the passwords"
 #endif
+static_assert(sizeof(PORTAL_PASSWORD) - 1 >= 8 && sizeof(PORTAL_PASSWORD) - 1 <= 63,
+              "PORTAL_PASSWORD in secrets.h must have 8 to 63 characters");
 
 // ---------------- Configuration ----------------
 
 const char* FIRMWARE_NAME    = "SpaceDisplay_ESP32";
-const char* FIRMWARE_VERSION = "0.6.1";
+const char* FIRMWARE_VERSION = "0.6.2";
 
 const char* HOSTNAME         = "spacedisplay";        // -> spacedisplay.local
 const char* PORTAL_AP_NAME   = "SpaceDisplay-Setup";
-const char* PORTAL_PASSWORD  = "";                    // "" = open hotspot; 8+ chars to require one
 
 const uint8_t  TEENSY_RX_PIN = 16;                    // MicroMod pad 19
 const uint8_t  TEENSY_TX_PIN = 17;                    // MicroMod pad 17
@@ -1007,9 +1010,7 @@ void setup() {
   wm.setConfigPortalBlocking(false);
   wm.setConnectTimeout(20);
   wm.setHostname(HOSTNAME);
-  bool connected = strlen(PORTAL_PASSWORD)
-                   ? wm.autoConnect(PORTAL_AP_NAME, PORTAL_PASSWORD)
-                   : wm.autoConnect(PORTAL_AP_NAME);
+  bool connected = wm.autoConnect(PORTAL_AP_NAME, PORTAL_PASSWORD);
 
   if (connected) {
     startNetworkServices();

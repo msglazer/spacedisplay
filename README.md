@@ -33,7 +33,7 @@ else in this repo is needed.
 
 1. Install [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/) and clone this repo.
 2. In `firmware/esp32/SpaceDisplay_ESP32/`, copy `secrets.example.h` to `secrets.h` and set the
-   password. Git ignores `secrets.h`.
+   two passwords. Git ignores `secrets.h`.
 3. From the repo folder:
 
    ```
