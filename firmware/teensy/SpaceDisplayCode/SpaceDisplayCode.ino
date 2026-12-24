@@ -102,7 +102,7 @@
 
 // ---------------- Version ----------------
 
-const char FW_VERSION[] = "0.5.0";
+const char FW_VERSION[] = "0.5.1";
 
 // COMMIT refuses images without this exact string.
 __attribute__((used)) const char FW_MARKER[] = "SPACEDISPLAY-TEENSYMM-FW1";
@@ -892,10 +892,6 @@ void setup() {
   ledInit();
 
   Serial.begin(115200);
-  while (!Serial && millis() < 3000) { }  // wait up to 3 s for serial monitor
-
-  Serial.printf("SpaceDisplayCode %s starting\n", FW_VERSION);
-  checkPinMap();
 
   ESP_SERIAL.begin(ESP_BAUD);
   ESP_SERIAL.addMemoryForRead(espRxExtra, sizeof(espRxExtra));
@@ -926,6 +922,10 @@ void setup() {
   ESP_SERIAL.print("\nREADY\n");   // leading newline: ends any power-up noise on the line
   sendCountsToEsp();
 
+  // Down here because a serial monitor needs a moment to connect after power-up.
+  Serial.printf("SpaceDisplayCode %s\n", FW_VERSION);
+  checkPinMap();
+  printCounts();
   Serial.println("Ready.");
 }
 

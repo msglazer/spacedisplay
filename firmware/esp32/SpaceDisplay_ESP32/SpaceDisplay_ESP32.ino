@@ -117,7 +117,7 @@
 // ---------------- Configuration ----------------
 
 const char* FIRMWARE_NAME    = "SpaceDisplay_ESP32";
-const char* FIRMWARE_VERSION = "0.6.0";
+const char* FIRMWARE_VERSION = "0.6.1";
 
 const char* HOSTNAME         = "spacedisplay";        // -> spacedisplay.local
 const char* PORTAL_AP_NAME   = "SpaceDisplay-Setup";
@@ -194,6 +194,7 @@ uint32_t teensyImageSize = 0;
 uint32_t teensyImageCrc  = 0;
 uint32_t teensyVersionSeq = 0;
 uint32_t teensyReadySeq   = 0;
+uint8_t  brightAsks       = 0;         // times BRIGHT was asked again because the answer was missed
 
 // Teensy uptime, from its UPTIME lines (one a minute)
 bool          haveTeensyUptime = false;
@@ -217,7 +218,7 @@ struct {
   uint8_t       tries = 0;
   bool          waiting = false;
   uint32_t      seqAtSend = 0;
-  uint32_t      readyAt = 0, versionAt = 0;   // READY / VERSION counts when the install began
+  uint32_t      readyAt = 0, versionAt = 0;   // READY / VERSION counts when COMMIT was sent
   unsigned long sentMs = 0, startMs = 0;
   String        error;
   File          file;
@@ -267,6 +268,7 @@ void handleTeensyLine(const String& line) {
       teensyImageSize = size;
       teensyImageCrc  = crc;
       teensyVersionSeq++;
+      brightAsks = 0;
       TEENSY.print("UPTIME\n");          // the rest of the start-up information
       TEENSY.print("BRIGHT\n");
     }
@@ -655,7 +657,12 @@ void fwTick() {
           if (off != fw.sent) { fw.seqAtSend = fwReplySeq; break; }   // late reply to a resend
           fw.sent += fw.chunkLen;
           fw.tries = 0;
-          if (fw.sent >= fw.size) { fw.state = FW_COMMITTING; fwSend("FW COMMIT"); }
+          if (fw.sent >= fw.size) {
+            fw.state     = FW_COMMITTING;
+            fw.readyAt   = teensyReadySeq;     // now, because the reply to COMMIT can be lost
+            fw.versionAt = teensyVersionSeq;
+            fwSend("FW COMMIT");
+          }
           else fwSendBlock();
         } else if (reply == "ERR fw crc" || reply.startsWith("ERR line")) {
           fwRetryBlock("garbled on the link");
@@ -674,8 +681,6 @@ void fwTick() {
         fw.state   = FW_RESTARTING;
         fw.sentMs  = now;
         fw.waiting = false;
-        fw.readyAt   = teensyReadySeq;
-        fw.versionAt = teensyVersionSeq;
         if (fw.file) fw.file.close();
         Serial.println("Teensy firmware update: installing, waiting for the Teensy to restart");
       }
@@ -1037,5 +1042,9 @@ void loop() {
     lastPollMs = millis();
     TEENSY.print("GET\n");
     if (!teensyVersion.length()) TEENSY.print("VERSION\n");   // READY or its answer was missed
+    else if (brightness < 0 && brightAsks < 3) {   // a few times only: Teensy software before 0.4.0 has no BRIGHT
+      brightAsks++;
+      TEENSY.print("BRIGHT\n");
+    }
   }
 }
