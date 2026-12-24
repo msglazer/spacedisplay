@@ -3,18 +3,22 @@
 //
 // - Orbits are drawn as one trip around, in a frame that doesn't turn with the Earth, and turned
 //   into place for each picture.
-// - Pass circles show where on the ground a satellite is when a pass starts or ends. Each place has
-//   a faint one for the selected satellite (or the one with the widest reach), and a bright one for
-//   each satellite in a pass there now.
+// - The amber circle is the overhead distance around my location: the selected satellite's, or else
+//   the default. The teal ones show where on the ground a satellite is when a comm pass starts or ends:
+//   a faint one for the selected satellite (or the one with the widest reach). During a pass there is
+//   a bright one for each satellite.
 // - A dot with a line up to the satellite shows the spot below it, which is what has to be inside the
 //   circle. The satellite itself is so high that it can look as if it's outside.
+// - A satellite higher than the view, such as a geostationary one, would be behind it. So it is drawn on
+//   that spot on the ground instead, without its orbit.
 
-import { earthAngle, pathAround, passCircle, positionAt, readOrbit } from '../orbits.js';
+import { averageAltitude, earthAngle, groundCircle, groundRadius, isGeostationary, pathAround, passCircle, positionAt, readOrbit } from '../orbits.js';
 import { lookFor, MODELS, rulesFor } from '../rules.js';
 
 const C = Cesium;
 const OVERHEAD = '#ffc35c', COMM = '#5fd6c4', PLACE = '#ffffff';
 const DRIFT = 4, DRIFT_TIME = 20 * 60 * 1000; // degrees around my location, and how long one round takes
+const EARTH_TURN = 7.292e-5; // radians per second
 const FILL = 0.8; // how much of the view's height or width the Earth takes up
 const meters = (p) => new C.Cartesian3(p.x * 1000, p.y * 1000, p.z * 1000);
 const lonLat = (p) => { const c = C.Cartographic.fromCartesian(p); return [c.longitude, c.latitude]; };
@@ -210,10 +214,10 @@ export class Globe {
       const satrec = readOrbit(orbit);
       const look = lookFor(sat, settings);
       if (badModels.includes(look.model)) look.model = null;
-      const drawn = { satrec, look, rules: rulesFor(sat, settings), at: null, position: new C.Cartesian3(), turn: new C.Quaternion(), ringTime: null };
+      const drawn = { satrec, look, rules: rulesFor(sat, settings), altitude: averageAltitude(orbit), geostationary: isGeostationary(averageAltitude(orbit)), at: null, high: false, position: new C.Cartesian3(), shownAt: new C.Cartesian3(), turn: new C.Quaternion(), ringTime: null };
       const seen = () => drawn.at !== null;
       const entity = this.widget.entities.add({
-        position: new C.CallbackPositionProperty((time, result) => (seen() ? C.Cartesian3.clone(drawn.position, result) : undefined), false),
+        position: new C.CallbackPositionProperty((time, result) => (seen() ? C.Cartesian3.clone(drawn.shownAt, result) : undefined), false),
         orientation: new C.CallbackProperty((time, result) => C.Quaternion.clone(drawn.turn, result), false),
         label: label(sat.name, look.color, look.model ? 2 : 1.2),
       });
@@ -249,6 +253,7 @@ export class Globe {
 
   /** Puts everything where it belongs at a time. Runs before each picture is drawn. */
   move(time) {
+    const viewHeight = C.Cartesian3.magnitude(this.camera.positionWC);
     this.rings.modelMatrix = C.Matrix4.fromRotationTranslation(C.Matrix3.fromRotationZ(-earthAngle(time)));
     for (const drawn of this.satellites.values()) {
       const p = positionAt(drawn.satrec, time), soon = positionAt(drawn.satrec, time + 1000);
@@ -256,20 +261,26 @@ export class Globe {
       drawn.at = time;
       drawn.distance = Math.hypot(p.x, p.y, p.z);
       drawn.position = meters(p);
+      drawn.high = drawn.distance * 1000 > viewHeight;
+      drawn.shownAt = drawn.high ? C.Cartesian3.fromRadians(...lonLat(drawn.position), 6000) : drawn.position;
       // Models face the way they travel, with their top away from the Earth.
       const up = C.Cartesian3.normalize(drawn.position, new C.Cartesian3());
       const travel = C.Cartesian3.subtract(meters(soon), drawn.position, new C.Cartesian3());
+      travel.x -= EARTH_TURN * drawn.position.y; // the Earth turns along, and a geostationary one only does that
+      travel.y += EARTH_TURN * drawn.position.x;
       const left = C.Cartesian3.normalize(C.Cartesian3.cross(up, travel, new C.Cartesian3()), new C.Cartesian3());
       const ahead = C.Cartesian3.cross(left, up, new C.Cartesian3());
       C.Quaternion.fromRotationMatrix(new C.Matrix3(ahead.x, left.x, up.x, ahead.y, left.y, up.y, ahead.z, left.z, up.z), drawn.turn);
       if (drawn.ringTime === null || Math.abs(time - drawn.ringTime) > drawn.period / 4) {
         const { path, period } = pathAround(drawn.satrec, time);
         drawn.ring.positions = path.map(meters);
-        drawn.ring.show = path.length > 2;
         Object.assign(drawn, { ringTime: time, period });
       }
+      drawn.ring.show = !drawn.high && drawn.ring.positions.length > 2;
     }
     for (const { line, dot, from, to } of this.lines ?? []) {
+      line.show = !to.high;
+      if (dot) dot.show = !to.high;
       const below = dot && C.Cartesian3.fromRadians(...lonLat(to.position), 6000);
       line.positions = [from ?? below, to.position];
       if (dot) {
@@ -287,31 +298,40 @@ export class Globe {
     const home = this.settings.my_location;
     const wanted = new Map(); // what circles there should be
     const lines = [];
-    const circle = (place, css, angle, drawn, active) => {
+    const around = (km, active) => wanted.set([home.name, OVERHEAD, km, active].join('|'), () => groundCircle(home, km));
+    const circle = (st, drawn, active) => {
       // Rounded, so that it isn't redrawn all the time as the height changes a little.
-      const distance = Math.round(drawn.distance / 5) * 5;
-      const key = [place.name, css, angle, distance, active].join('|');
-      if (!wanted.has(key)) wanted.set(key, () => passCircle(place, angle, distance));
+      const distance = Math.round(drawn.distance / 5) * 5, angle = drawn.rules.comm_deg;
+      const key = [st.name, COMM, `${angle}/${distance}`, active].join('|');
+      if (!wanted.has(key)) wanted.set(key, () => passCircle(st, angle, distance));
     };
-    const faint = (place, css, angleOf, users) => {
+    const faint = (st, users) => {
       const chosen = users.find((d) => d === this.satellites.get(this.selected));
-      const reach = (d) => Math.acos(6371 * Math.cos(angleOf(d) * Math.PI / 180) / d.distance) - angleOf(d) * Math.PI / 180;
+      const reach = (d) => groundRadius(d.rules.comm_deg, d.altitude);
       const d = chosen ?? (this.selected === null ? users.toSorted((a, b) => reach(b) - reach(a))[0] : null);
-      if (d) circle(place, css, angleOf(d), d, false);
+      if (d) circle(st, d, false);
     };
     const all = [...this.satellites.values()].filter((d) => d.at !== null);
-    faint(home, OVERHEAD, (d) => d.rules.overhead_deg, all);
-    for (const st of this.settings.stations) faint(st, COMM, (d) => d.rules.comm_deg, all.filter((d) => d.rules.stations.includes(st)));
+    around((this.satellites.get(this.selected)?.rules ?? this.settings).overhead_km, false);
+    const comes = all.filter((d) => !d.geostationary && d.rules.comm_passes !== false);
+    for (const st of this.settings.stations) faint(st, comes.filter((d) => d.rules.stations.includes(st)));
 
     for (const s of status.satellites) {
       const drawn = this.satellites.get(s.catalog_number);
       if (!drawn || drawn.at === null) continue;
-      const pass = (place, css, angle) => {
-        circle(place, css, angle, drawn, true);
+      const link = (place, css) => {
         lines.push({ from: C.Cartesian3.fromDegrees(place.longitude, place.latitude, place.altitude_m ?? 0), to: drawn, css });
       };
-      if (s.overhead) pass(home, OVERHEAD, drawn.rules.overhead_deg);
-      for (const st of this.settings.stations) if (s.stations.includes(st.name)) pass(st, COMM, drawn.rules.comm_deg);
+      if (s.overhead) {
+        around(drawn.rules.overhead_km, true);
+        link(home, OVERHEAD);
+      }
+      if (s.in_comm_pass) {
+        for (const st of this.settings.stations.filter((x) => s.stations.includes(x.name))) {
+          if (!drawn.geostationary) circle(st, drawn, true); // it would cover half the Earth
+          link(st, COMM);
+        }
+      }
       if (s.overhead || s.in_comm_pass || s.catalog_number === this.selected) lines.push({ from: null, to: drawn, css: drawn.look.color });
     }
 
@@ -346,11 +366,12 @@ export class Globe {
 
   drawCircle(points, key) {
     if (!points) return [];
-    const [, css, , , active] = key.split('|');
+    const [css, size, active] = key.split('|').slice(-3); // a name can have a | in it
     const on = active === 'true';
     const ground = C.Cartesian3.fromDegreesArrayHeights(points.flatMap(([lon, lat]) => [lon, lat, 6000]));
     const outline = new C.PolylineCollection();
     outline.add({ positions: ground, loop: true, width: on ? 3 : 1.25, material: C.Material.fromType('Color', { color: color(css, on ? 1 : 0.55) }) });
+    if (css === OVERHEAD && size > 3000) return [this.scene.primitives.add(outline)]; // filled in, it would cover too much
     const inside = new C.Primitive({
       asynchronous: false,
       geometryInstances: new C.GeometryInstance({

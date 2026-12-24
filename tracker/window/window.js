@@ -54,7 +54,7 @@ function showPass(id, now, active, endOf, next, testing, nothing) {
   button.dataset.starts = next?.starts_at ?? '';
 }
 
-const within = (angle, altitude) => `within ${(Math.round(groundRadius(angle, altitude) / 10) * 10).toLocaleString()} km`;
+const km = (n) => `${n.toLocaleString()} km`;
 
 /** Updates a satellite's entry in the list. The button itself stays, or a click could miss it. */
 function fillSatellite(li, s, now, notFound) {
@@ -71,7 +71,9 @@ function fillSatellite(li, s, now, notFound) {
     if (s.overhead) state.append(element('span', 'Overhead', 'isOverhead'));
     if (s.overhead && s.in_comm_pass) state.append(' · ');
     if (s.in_comm_pass) state.append(element('span', `Comm pass: ${s.stations.join(', ')}`, 'isComm'));
-    if (!state.childNodes.length) state.textContent = s.elevation_deg > 0 ? 'Above the horizon' : 'Below the horizon';
+    if (!state.childNodes.length) {
+      state.textContent = s.geostationary && s.stations.length ? `Always in view of ${s.stations.join(', ')}` : s.elevation_deg > 0 ? 'Above the horizon' : 'Below the horizon';
+    }
   }
   button.replaceChildren(swatch, element('b', s.name), element('span', s.no_data ? '' : `${s.elevation_deg.toFixed(1)}°`), state);
 
@@ -80,11 +82,13 @@ function fillSatellite(li, s, now, notFound) {
   if (s.catalog_number === selected && sat && !s.no_data) {
     const { my_location: home } = config.settings;
     const rules = rulesFor(sat, config.settings);
+    const reach = km(Math.round(groundRadius(rules.comm_deg, s.altitude_km) / 10) * 10);
     lines.push(...[
       `${Math.abs(s.elevation_deg).toFixed(1)}° ${s.elevation_deg < 0 ? 'below' : 'above'} the horizon at ${home.name}`,
       `${s.altitude_km.toLocaleString()} km high, orbit data from ${dayAndTime(s.orbit_time)}`,
-      `Overhead above ${rules.overhead_deg}°: ${within(rules.overhead_deg, s.altitude_km)} of ${home.name}`,
-      rules.stations.length ? `Comm pass above ${rules.comm_deg}°: ${within(rules.comm_deg, s.altitude_km)} of a ground station` : 'No ground stations',
+      `Overhead within ${km(rules.overhead_km)} of ${home.name}`,
+      !(rules.comm_passes ?? !s.geostationary) ? `No comm passes${rules.comm_passes === null ? ', because it is geostationary' : ''}`
+        : rules.stations.length ? `Comm pass above ${rules.comm_deg}°: within ${reach} of a ground station` : 'No ground stations',
     ].map((line) => element('p', line)));
   }
   more.replaceChildren(...lines);

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
-import { lookAngles, passCircle, positionAt, readOrbit, Tracker } from '../orbits.js';
+import { groundCircle, lookAngles, passCircle, positionAt, readOrbit, Tracker } from '../orbits.js';
 import { isNight, lookFor, rulesFor } from '../rules.js';
 import { checkSettings, EXAMPLE, Settings } from '../settings.js';
 
@@ -44,23 +44,47 @@ test('look angles match Skyfield, a separate orbit calculator', () => {
   near(svalbard.elevation, -54.858, 0.01);
 });
 
-test('the next pass matches Skyfield, and overhead turns on and off with it', () => {
-  const settings = { ...EXAMPLE, groups: [], satellites: [{ name: 'LANDSAT 8', catalog_number: 39084 }] };
+// Comm passes above 30 degrees at my location.
+const PASSES = { ...EXAMPLE, comm_deg: 30, groups: [], stations: [EXAMPLE.my_location], satellites: [{ name: 'LANDSAT 8', catalog_number: 39084 }] };
+
+test('the next comm pass matches Skyfield, and the status turns on and off with it', () => {
   const tracker = new Tracker();
-  const at = (time) => tracker.status(settings, () => orbit, Date.parse(time));
-  const { next_overhead: next } = at('2026-12-24T03:00:00Z');
+  const at = (time) => tracker.status(PASSES, () => orbit, Date.parse(time));
+  const { next_comm_pass: next } = at('2026-12-24T03:00:00Z');
   assert.ok(Math.abs(Date.parse(next.starts_at) - Date.parse('2026-12-24T16:18:12Z')) <= 2000, next.starts_at);
   assert.ok(Math.abs(Date.parse(next.ends_at) - Date.parse('2026-12-24T16:21:45Z')) <= 2000, next.ends_at);
-  assert.equal(at('2026-12-24T16:18:08Z').overhead, false);
-  assert.equal(at('2026-12-24T16:18:16Z').overhead, true);
-  assert.equal(at('2026-12-24T16:21:49Z').overhead, false);
+  assert.equal(at('2026-12-24T16:18:08Z').in_comm_pass, false);
+  assert.equal(at('2026-12-24T16:18:16Z').in_comm_pass, true);
+  assert.equal(at('2026-12-24T16:21:49Z').in_comm_pass, false);
 });
 
-test('the pass circle runs through where the satellite is when a pass starts', () => {
+test('it is overhead from the moment it crosses the overhead circle', () => {
+  const tracker = new Tracker();
+  const at = (time) => tracker.status(PASSES, () => orbit, time);
+  const start = Date.parse(at(Date.parse('2026-12-24T03:00:00Z')).next_overhead.starts_at);
+  assert.equal(at(start - 2000).overhead, false);
+  assert.equal(at(start + 2000).overhead, true);
+  const { longitude, latitude } = at(start).satellites[0];
+  const nearest = Math.min(...groundCircle(PASSES.my_location, 750, 3600).map(([lon, lat]) => Math.hypot((lon - longitude) * Math.cos(lat * Math.PI / 180), lat - latitude)));
+  assert.ok(nearest < 0.1, `${nearest} degrees away`);
+});
+
+test('a geostationary satellite has no comm passes, unless it is set to', () => {
+  const geostationary = { ...orbit, MEAN_MOTION: 1.0027, INCLINATION: 0, ECCENTRICITY: 0 };
+  const time = Date.parse('2026-12-24T12:00:00Z');
+  const at = (more, place = PASSES.my_location) => new Tracker().status(
+    { ...PASSES, my_location: place, stations: [place], satellites: [{ ...PASSES.satellites[0], ...more }] }, () => geostationary, time);
+  const near = { name: 'Near', latitude: 10, longitude: at().satellites[0].longitude }; // 1112 km from the spot below it
+  const { in_comm_pass, next_comm_pass, satellites: [{ stations }] } = at({}, near);
+  assert.deepEqual({ in_comm_pass, next_comm_pass, stations }, { in_comm_pass: false, next_comm_pass: null, stations: ['Near'] });
+  assert.equal(at({ comm_passes: true }, near).in_comm_pass, true);
+  assert.deepEqual([at({}, near).overhead, at({ overhead_km: 1500 }, near).overhead], [false, true]);
+});
+
+test('the comm pass circle runs through where the satellite is when a pass starts', () => {
   const p = positionAt(readOrbit(orbit), Date.parse('2026-12-24T16:18:12Z'));
   const circle = passCircle(EXAMPLE.my_location, 30, Math.hypot(p.x, p.y, p.z), 3600);
-  const { longitude, latitude } = new Tracker().status(
-    { ...EXAMPLE, groups: [], satellites: [{ name: 'LANDSAT 8', catalog_number: 39084 }] }, () => orbit, Date.parse('2026-12-24T16:18:12Z')).satellites[0];
+  const { longitude, latitude } = new Tracker().status(PASSES, () => orbit, Date.parse('2026-12-24T16:18:12Z')).satellites[0];
   const nearest = Math.min(...circle.map(([lon, lat]) => Math.hypot((lon - longitude) * Math.cos(lat * Math.PI / 180), lat - latitude)));
   assert.ok(nearest < 0.1, `${nearest} degrees away`);
 });
@@ -142,18 +166,20 @@ test('without internet it waits 2 hours, but Update now still works', async () =
   assert.ok(s.orbit(1) && s.orbit(2));
 });
 
-test('a satellite uses its own angle, then its group\'s, then the default', () => {
+test('a satellite uses its own distance, then its group\'s, then the default', () => {
   const settings = checkSettings({
     ...EXAMPLE,
-    groups: [{ name: 'G', overhead_deg: 50, stations: ['Wallops'], model: 'panels', color: '#ffffff' }],
+    groups: [{ name: 'G', overhead_km: 500, stations: ['Wallops'], model: 'panels', color: '#ffffff' }],
     satellites: [],
   });
-  assert.equal(rulesFor({}, settings).overhead_deg, 30);
-  assert.equal(rulesFor({ group: 'G' }, settings).overhead_deg, 50);
-  assert.equal(rulesFor({ group: 'G', overhead_deg: 0 }, settings).overhead_deg, 0);
+  assert.equal(rulesFor({}, settings).overhead_km, 750);
+  assert.equal(rulesFor({ group: 'G' }, settings).overhead_km, 500);
+  assert.equal(rulesFor({ group: 'G', overhead_km: 100 }, settings).overhead_km, 100);
   assert.deepEqual(rulesFor({ group: 'G' }, settings).stations.map((st) => st.name), ['Wallops']);
   assert.deepEqual(lookFor({ group: 'G' }, settings), { color: '#ffffff', model: 'panels', symbol: 'dot' });
   assert.deepEqual(lookFor({ group: 'G', symbol: 'star' }, settings), { color: '#ffffff', model: null, symbol: 'star' });
+  assert.equal(lookFor({ group: 'G', color: '#123456' }, settings).color, '#123456');
+  assert.equal(lookFor({ group: 'G', color: '#ff8fb0' }, settings).color, '#ffffff', 'an automatic color that was saved');
 });
 
 test('the settings page saves good settings, and nothing else', () => {
@@ -167,11 +193,12 @@ test('the settings page saves good settings, and nothing else', () => {
 });
 
 test('a settings file from an older version still works', () => {
-  const { wall_mode, dim_from, dim_until, ...older } = EXAMPLE;
-  fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ ...older, overhead_deg: 41 }));
+  const { wall_mode, dim_from, dim_until, overhead_km, ...older } = EXAMPLE;
+  fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ ...older, overhead_deg: 30, satellites: [{ name: 'A', catalog_number: 1, overhead_deg: 45 }] }));
   const s = new Settings(folder);
   assert.equal(s.problem, null);
-  assert.deepEqual([s.current.overhead_deg, s.current.wall_mode, s.current.dim_from], [41, false, '22:00']);
+  assert.deepEqual([s.current.wall_mode, s.current.dim_from], [false, '22:00']);
+  assert.deepEqual([s.current.overhead_km, s.current.satellites[0].overhead_km], [750, 450]); // was an angle
 });
 
 test('dimming hours can run past midnight', () => {
@@ -183,13 +210,13 @@ test('dimming hours can run past midnight', () => {
 test('a broken settings file is reported and the last good one is used', () => {
   const edit = (text) => fs.writeFileSync(path.join(folder, 'settings.json'), text);
   const s = new Settings(folder);
-  edit(JSON.stringify({ ...EXAMPLE, overhead_deg: 41 }));
+  edit(JSON.stringify({ ...EXAMPLE, overhead_km: 410 }));
   assert.equal(s.reload(), true);
-  edit(JSON.stringify({ ...EXAMPLE, overhead_deg: 95 }));
+  edit(JSON.stringify({ ...EXAMPLE, overhead_km: -1 }));
   s.reload();
-  assert.match(s.problem, /overhead_deg should be a number from 0 to 90/);
-  assert.equal(s.current.overhead_deg, 41);
-  edit('{ "overhead_deg": ');
-  assert.equal(new Settings(folder).current.overhead_deg, 41);
+  assert.match(s.problem, /overhead_km should be a number from 10 to 8000/);
+  assert.equal(s.current.overhead_km, 410);
+  edit('{ "overhead_km": ');
+  assert.equal(new Settings(folder).current.overhead_km, 410);
   assert.match(new Settings(folder).problem, /valid JSON/);
 });

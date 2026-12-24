@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { groundRadius } from './orbits.js';
 import { MODELS, SYMBOLS } from './rules.js';
 
 // Settings that were added later. A file without them gets these.
@@ -20,7 +21,7 @@ const ADDED = {
 
 // Public places and satellites, so the app shows something before it has been set up.
 export const EXAMPLE = {
-  overhead_deg: 30,
+  overhead_km: 750,
   comm_deg: 10,
   daily_update: '03:00',
   port: 8787,
@@ -35,7 +36,7 @@ export const EXAMPLE = {
   satellites: [
     { name: 'ISS', catalog_number: 25544, model: 'station' },
     { name: 'LANDSAT 8', catalog_number: 39084, group: 'Landsat' },
-    { name: 'LANDSAT 9', catalog_number: 49260, group: 'Landsat', overhead_deg: 45 },
+    { name: 'LANDSAT 9', catalog_number: 49260, group: 'Landsat', overhead_km: 450 },
   ],
 };
 
@@ -67,8 +68,9 @@ export function checkSettings(s) {
     const seen = new Set();
     for (const v of values) { if (seen.has(v)) fail(`${what} "${v}" is listed twice`); seen.add(v); }
   };
-  const angles = (v, where) => {
-    if (v.overhead_deg !== undefined) number(v.overhead_deg, `${where}: overhead_deg`, 0, 90);
+  const passes = (v, where) => {
+    if (v.overhead_km !== undefined) number(v.overhead_km, `${where}: overhead_km`, 10, 8000);
+    if (v.comm_passes !== undefined) yesNo(v.comm_passes, `${where}: comm_passes`);
     if (v.comm_deg !== undefined) number(v.comm_deg, `${where}: comm_deg`, 0, 90);
   };
   const look = (v, where) => {
@@ -87,7 +89,7 @@ export function checkSettings(s) {
   };
 
   object(s, 'The settings file', Object.keys(EXAMPLE));
-  number(s.overhead_deg, 'overhead_deg', 0, 90);
+  number(s.overhead_km, 'overhead_km', 10, 8000);
   number(s.comm_deg, 'comm_deg', 0, 90);
   for (const key of ['daily_update', 'dim_from', 'dim_until']) time(s[key], key);
   for (const key of ['start_with_windows', 'full_screen', 'wall_mode']) yesNo(s[key], key);
@@ -103,9 +105,9 @@ export function checkSettings(s) {
   list(s.groups, 'groups');
   s.groups.forEach((g, i) => {
     const where = `Group ${g?.name || i + 1}`;
-    object(g, where, ['name', 'color', 'symbol', 'model', 'overhead_deg', 'comm_deg', 'stations']);
+    object(g, where, ['name', 'color', 'symbol', 'model', 'overhead_km', 'comm_passes', 'comm_deg', 'stations']);
     text(g.name, `${where}: name`);
-    angles(g, where);
+    passes(g, where);
     look(g, where);
     stationNames(g, where);
   });
@@ -114,13 +116,13 @@ export function checkSettings(s) {
   list(s.satellites, 'satellites');
   s.satellites.forEach((sat, i) => {
     const where = `Satellite ${sat?.name || i + 1}`;
-    object(sat, where, ['name', 'catalog_number', 'group', 'hidden', 'color', 'symbol', 'model', 'overhead_deg', 'comm_deg', 'stations']);
+    object(sat, where, ['name', 'catalog_number', 'group', 'hidden', 'color', 'symbol', 'model', 'overhead_km', 'comm_passes', 'comm_deg', 'stations']);
     text(sat.name, `${where}: name`);
     number(sat.catalog_number, `${where}: catalog_number`, 1, 999999999);
     if (!Number.isInteger(sat.catalog_number)) fail(`${where}: catalog_number should be a whole number`);
     if (sat.group !== undefined && !s.groups.some((g) => g.name === sat.group)) fail(`${where} is in group "${sat.group}", which isn't in the groups list`);
     if (sat.hidden !== undefined) yesNo(sat.hidden, `${where}: hidden`);
-    angles(sat, where);
+    passes(sat, where);
     look(sat, where);
     stationNames(sat, where);
   });
@@ -128,8 +130,19 @@ export function checkSettings(s) {
   return s;
 }
 
-// Notepad can put an invisible mark at the start of a file, which JSON doesn't allow.
-const parse = (text) => checkSettings({ ...ADDED, ...JSON.parse(text.replace(/^\uFEFF/, '')) });
+/** Before version 0.5, overhead was an angle. This gives about the same circle for a satellite 500 km high. */
+function useDistance(item) {
+  if (!(item?.overhead_deg >= 0 && item.overhead_deg <= 90)) return;
+  item.overhead_km ??= Math.max(50, Math.round(groundRadius(item.overhead_deg, 500) / 50) * 50);
+  delete item.overhead_deg;
+}
+
+function parse(text) {
+  // Notepad can put an invisible mark at the start of a file, which JSON doesn't allow.
+  const s = { ...ADDED, ...JSON.parse(text.replace(/^\uFEFF/, '')) };
+  for (const item of [s, ...[s.groups, s.satellites].filter(Array.isArray).flat()]) useDistance(item);
+  return checkSettings(s);
+}
 
 export class Settings {
   constructor(folder) {

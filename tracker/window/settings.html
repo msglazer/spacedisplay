@@ -12,7 +12,7 @@
 <body>
 <nav aria-label="Sections">
   <a href="#location">My location</a>
-  <a href="#angles">Pass angles</a>
+  <a href="#passes">Passes</a>
   <a href="#satellites">Satellites</a>
   <a href="#groups">Groups</a>
   <a href="#stations">Ground stations</a>
@@ -33,10 +33,10 @@
     <div id="locationFields" class="fields"></div>
   </section>
 
-  <section id="angles">
-    <h1>Pass angles</h1>
-    <p class="quiet">How high above the horizon a satellite has to be: 0° is on the horizon and 90° is straight up. A lower angle makes a wider circle and longer passes. Groups and satellites can have their own.</p>
-    <div id="angleFields" class="fields"></div>
+  <section id="passes">
+    <h1>Passes</h1>
+    <p class="quiet">A satellite is overhead when the spot right below it is this close to my location. It is in a comm pass when it is this high above the horizon at one of its ground stations: 0° is on the horizon and 90° is straight up. Groups and satellites can have their own.</p>
+    <div id="passFields" class="fields"></div>
   </section>
 
   <section id="satellites">
@@ -51,7 +51,7 @@
 
   <section id="groups">
     <h1>Groups</h1>
-    <p class="quiet">Satellites in a group share its look, angles and ground stations, unless they have their own.</p>
+    <p class="quiet">Satellites in a group share its look, passes and ground stations, unless they have their own.</p>
     <div id="groupList" class="list"></div>
     <p><button id="addGroup" type="button">Add a group</button></p>
   </section>

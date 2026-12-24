@@ -50,11 +50,13 @@ scroll to zoom. **Center** goes back.
 
 - **Orbits** are drawn as one trip around the Earth. Click a satellite, on the globe or in the list, to
   highlight it and see its details. Click it again in the list to let go.
-- **Circles** show where a satellite has to be above for a pass: amber for overhead, teal for comm. The
-  higher the satellite, the wider the circle. Faint ones are for the selected satellite, or the one with
-  the widest circle if none is selected. During a pass the circle is bright, with a line to the
-  satellite. The dot below the satellite is what has to be inside: the satellite itself is so high that
-  it can look as if it's outside.
+- **Circles** show where a satellite has to be above for a pass. The amber one around my location is for
+  overhead. The teal ones around the ground stations are for a comm pass: the higher the satellite, the
+  wider the circle. Faint ones are for the selected satellite, or the one with the widest circle if none
+  is selected. During a pass the circle is bright, with a line to the satellite. The dot below the
+  satellite is what has to be inside: the satellite itself is so high that it can look as if it's outside.
+- **High satellites**, such as geostationary ones, are higher than the view. They are drawn on the spot
+  right below them, without their orbit. Zoom out to see where they really are.
 - **Looking ahead**: click the bar at the bottom, or the "Next" line of a pass. Amber and teal marks on
   the bar are the next passes. 30× and 120× speed up time. **Now** goes back, and so does leaving it
   alone for 10 minutes. This only changes the window: other devices always get the present status.
@@ -73,12 +75,15 @@ F11 or the **Full screen** button turns full screen on and off, and Esc turns it
 The **Settings** button opens them in their own window, so you can watch the globe change. Nothing
 changes until you press **Save**, and a bad value is pointed out instead of saved.
 
-- **Pass angles**: a satellite is overhead above the overhead angle, seen from my location. It is in a
-  comm pass above the comm pass angle, seen from one of its ground stations. The page shows how wide a
-  circle each angle makes.
+- **Passes**: a satellite is overhead when the spot right below it is within the overhead distance of my
+  location, however high it is. It is in a comm pass when it is above the comm pass angle, seen from one
+  of its ground stations.
+- **Geostationary satellites** never rise or set, so they have no comm passes and the list shows which
+  stations can always see them. Set **Comm passes** to Yes for a satellite or group to count them anyway,
+  or to No to leave out others. They are overhead only if the overhead distance reaches them.
 - **Satellites**: search [CelesTrak](https://celestrak.org) by part of a name or by catalog number, then
   press Add. Click a satellite to change it. Untick it to leave it out of everything without removing it.
-- **Groups**: satellites that share a look, angles or ground stations.
+- **Groups**: satellites that share a look, passes or ground stations.
 - **Look**: a symbol, a built-in 3D model or your own GLB (glTF 2) file. Add a file once and use it for any
   number of satellites. Models are drawn much larger than life, facing +Z with +Y away from the Earth.
 - **Orbit data, tests and sharing**: when orbits were downloaded, **Update now**, the test buttons and the
@@ -108,7 +113,7 @@ kept for 2 hours and used instead.
 | `overhead`, `in_comm_pass` | `true` if any satellite is, or during a test |
 | `test` | `true` while a test button's 30 seconds run |
 | `next_overhead`, `next_comm_pass` | `satellite`, `starts_at`, `ends_at`, and `station` for a comm pass. `null` if nothing is coming within 24 hours |
-| `satellites` | One entry each: `overhead`, `in_comm_pass`, `stations` that can see it now, `elevation_deg` from my location, position, and `orbit_time` (how fresh its data is) |
+| `satellites` | One entry each: `overhead`, `in_comm_pass`, `geostationary`, `stations` that can see it now, `elevation_deg` from my location, position, and `orbit_time` (how fresh its data is) |
 | `problems` | Anything the app is warning about |
 
 A test changes only the first three fields, not the satellite entries.
