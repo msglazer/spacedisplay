@@ -62,6 +62,34 @@ scroll to zoom. **Center** goes back.
   the bar are the next passes. 30× and 120× speed up time. **Now** goes back, and so does leaving it
   alone for 10 minutes. This only changes the window: other devices always get the present status.
 
+## Sharper pictures of the Earth
+
+The built-in pictures are 10 km per pixel. That is enough for the whole Earth on a 1440p screen, but blurry
+when you zoom in or on a 4K screen. With a free [Cesium ion](https://cesium.com/platform/cesium-ion/)
+account the app gets sharper ones from Cesium as needed: Sentinel-2 for the day side and NASA's Earth at
+Night for the night side. You can then also zoom in further.
+
+1. [Make an account](https://ion.cesium.com/signup). The free plan is for personal projects.
+2. In its [Asset Depot](https://ion.cesium.com/assetdepot), add **Sentinel-2** and **Earth at Night** to your
+   assets.
+3. Copy a token from [Access Tokens](https://ion.cesium.com/tokens). The default one works. For your own, only
+   `assets:read` is needed.
+4. Paste it in the settings, under **Earth picture**, and press **Save**. The line below it says whether it
+   worked.
+
+The token is stored as plain text in the settings file on this PC, and in its copy `settings.last-good.json`.
+It is only sent to Cesium. Take it out before you share either file. If it gets out, regenerate it on the
+Access Tokens page.
+
+Without a token, without internet, or if Cesium refuses, the built-in pictures show. The app then tries again
+every 5 minutes, or after an hour if only part of a picture failed. While Cesium's pictures are used, its
+[terms](https://cesium.com/legal/terms-of-service/) want its logo on the globe. Their credits are in the settings,
+under **File and credits**.
+
+The free plan had 15 GB of data a month in December 2026. The normal view takes about 180 pieces of picture on
+a 1440p screen and 360 on a 4K one, so probably under 20 MB each time the app starts. Wall mode keeps them in memory
+rather than asking again. Zooming in takes more. Cesium's website shows how much was used.
+
 ## On the wall
 
 **Wall mode** is in the settings, under **Wall and startup**. It fills the screen and keeps it from
@@ -143,7 +171,7 @@ GitHub builds the installer after every change here, and tries it on a Windows m
 Look angles were compared with [Skyfield](https://rhodesmill.org/skyfield/) for five orbits and four places
 over 24 hours (2026-12-24): the largest difference was 0.003°.
 
-The globe is [CesiumJS](https://cesium.com/platform/cesiumjs/), without a Cesium account and without
-loading anything from the internet. `window/earth-day.jpg` and `earth-night.jpg` were made from the NASA
+The globe is [CesiumJS](https://cesium.com/platform/cesiumjs/). It loads nothing from the internet, except
+pictures of the Earth if there is a Cesium token in the settings (`window/ion.js`). `window/earth-day.jpg` and `earth-night.jpg` were made from the NASA
 pictures that come with [three-globe](https://github.com/vasturiano/three-globe). `models/make-models.js`
 makes the built-in models.

@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('tracker', {
   onConfig: (use) => ipcRenderer.on('config', (event, config) => use(config)),
   fullScreen: () => ipcRenderer.send('full-screen'),
   openSettings: () => ipcRenderer.send('open-settings'),
+  ionResult: (result) => ipcRenderer.send('ion-result', result),
   // Settings page
   updateNow: () => ipcRenderer.send('update-now'),
   test: (kind) => ipcRenderer.send('test', kind),

@@ -10,6 +10,8 @@ html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
 p, h1, h2, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
+ol { margin: 0; padding-left: 1.4rem; }
+a { color: var(--comm); }
 [hidden] { display: none !important; }
 .quiet { color: var(--quiet); }
 .warn { color: var(--bad); }

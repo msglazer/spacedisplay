@@ -51,6 +51,7 @@ function toSettings(d) {
     night_brightness: d.night_brightness,
     led_signal: d.led_signal,
     board_address: d.board_address,
+    cesium_token: d.cesium_token,
     my_location: place(d.my_location),
     stations: d.stations.map(place),
     groups: d.groups.map((g) => ({ name: g.name, ...shared(g) })),
@@ -491,6 +492,8 @@ function show(loaded) {
   $('boardFields').replaceChildren(
     yesNoField('Overhead LED', 'led_signal', 'Lights while a satellite is overhead'),
     field('Board address', address, { value: () => draft.board_address, note: () => 'The same one as on the control page' }));
+  const token = h('input', { type: 'password', pattern: '[\\w.\\-]+', title: 'A token has letters, digits, dots, dashes and underscores', autocomplete: 'off', spellcheck: false, oninput: () => { draft.cesium_token = token.value.trim(); changed(); } });
+  $('earthFields').replaceChildren(field('Cesium token', token, { value: () => draft.cesium_token, note: () => 'Leave it empty to use only the built-in picture' }));
   $('version').textContent = `Version ${loaded.version}.`;
   $('satelliteList').replaceChildren(...draft.satellites.map(satelliteRow));
   $('groupList').replaceChildren(...draft.groups.map(groupRow));
@@ -513,6 +516,15 @@ app.onStatus((s) => {
   $('testing').textContent = s.test_kind ? 'Test running' : '';
   $('ledResult').textContent = s.led_result?.text ?? '';
   $('ledResult').className = s.led_result && !s.led_result.ok ? 'warn' : 'quiet';
+  $('ionResult').textContent = s.ion_result?.text ?? '';
+  $('ionResult').className = s.ion_result && !s.ion_result.ok ? 'warn' : 'quiet';
+  const credits = s.ion_result?.credits ?? [];
+  if ($('ionCredits').dataset.shown !== JSON.stringify(credits)) { // left alone otherwise, so the links can be clicked
+    $('ionCredits').dataset.shown = JSON.stringify(credits);
+    $('ionCredits').hidden = !credits.length;
+    $('ionCredits').querySelector('ul').replaceChildren(...credits.map((parts) =>
+      h('li', {}, ...parts.map(({ text, url }) => (url ? h('a', { href: url, target: '_blank', textContent: text }) : text)))));
+  }
   const lines = s.addresses.map((a) => `${a.url} (${a.adapter})`);
   if ($('addresses').dataset.shown !== lines.join()) { // left alone otherwise, so the text can be selected
     $('addresses').dataset.shown = lines.join();

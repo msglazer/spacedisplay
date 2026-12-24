@@ -230,6 +230,11 @@ test('the settings page saves good settings, and nothing else', () => {
   assert.equal(new Settings(folder).current.comm_deg, 12);
 });
 
+test('a wrong Cesium token is refused without repeating it, because other devices see that message', () => {
+  assert.equal(checkSettings({ ...EXAMPLE, cesium_token: 'eyJh.eyJq-_.x' }).cesium_token, 'eyJh.eyJq-_.x');
+  assert.throws(() => checkSettings({ ...EXAMPLE, cesium_token: 'secret token' }), (error) => /cesium_token/.test(error.message) && !/secret/.test(error.message));
+});
+
 test('a settings file from an older version still works', () => {
   const { wall_mode, dim_from, dim_until, overhead_km, ...older } = EXAMPLE;
   fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ ...older, overhead_deg: 30, satellites: [{ name: 'A', catalog_number: 1, overhead_deg: 45 }] }));
