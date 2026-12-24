@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <!-- The app's window. window.js fills in the panel, globe.js draws the globe.
-     CesiumJS can't start without 'unsafe-eval'. Nothing here is loaded from the internet. -->
+     CesiumJS can't start without 'unsafe-eval'. Nothing here is loaded from the internet, except pictures
+     of the Earth from cesium.com if there is a Cesium account in the settings. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob: https://*.cesium.com; img-src 'self' data: blob: https://*.cesium.com; style-src 'self' 'unsafe-inline'">
 <title>Satellite Tracker</title>
 <link rel="stylesheet" href="../node_modules/cesium/Build/Cesium/Widgets/CesiumWidget/CesiumWidget.css">
 <link rel="stylesheet" href="../node_modules/cesium/Build/Cesium/Widgets/Timeline/Timeline.css">
@@ -39,6 +40,7 @@
 
 <main>
   <div id="globe"></div>
+  <div id="credits" hidden></div>
   <div id="bar">
     <div id="controls">
       <button id="center">Center</button>

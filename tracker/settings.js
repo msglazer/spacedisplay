@@ -19,6 +19,7 @@ const ADDED = {
   night_brightness: 40, // percent
   led_signal: false, // light the display board's overhead LED
   board_address: '192.168.1.21',
+  cesium_token: '', // for sharper pictures of the Earth. Empty: only the built-in ones
 };
 
 // Public places and satellites, so the app shows something before it has been set up.
@@ -101,6 +102,8 @@ export function checkSettings(s) {
   if (!Number.isInteger(s.port)) fail('port should be a whole number');
   text(s.board_address, 'board_address');
   if (!/^[\w.-]+(:\d{1,5})?$/.test(s.board_address)) fail('board_address should be an address such as "192.168.1.21" or "spacedisplay.local"');
+  // The message is shown to other devices too, so it must not repeat the token.
+  if (typeof s.cesium_token !== 'string' || !/^[\w.-]*$/.test(s.cesium_token)) fail('cesium_token should be an access token from ion.cesium.com, or "" for none');
   place(s.my_location, 'my_location');
 
   list(s.stations, 'stations');

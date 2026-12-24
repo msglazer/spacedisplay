@@ -143,7 +143,7 @@ function select(number) {
 }
 
 try {
-  globe = new Globe($('globe'), $('timeline'), select);
+  globe = new Globe($('globe'), $('timeline'), $('credits'), select, app.ionResult);
   // A graphics driver that restarts takes the globe with it, so start again.
   const startAgain = () => setTimeout(() => location.reload(), 10000);
   globe.widget.canvas.addEventListener('webglcontextlost', startAgain);
@@ -163,7 +163,9 @@ function useWallMode() {
   document.body.classList.toggle('idle', idle);
   $('dim').style.opacity = idle && isNight(config.settings, Date.now()) ? 1 - brightness / 100 : 0;
   const turn = Date.now() / (30 * 60 * 1000) * 2 * Math.PI;
-  document.querySelector('aside').style.transform = idle ? `translate(${(4 * Math.sin(turn)).toFixed(1)}px, ${(4 + 4 * Math.cos(turn)).toFixed(1)}px)` : '';
+  for (const still of [document.querySelector('aside'), $('credits')]) {
+    still.style.transform = idle ? `translate(${(4 * Math.sin(turn)).toFixed(1)}px, ${(4 + 4 * Math.cos(turn)).toFixed(1)}px)` : '';
+  }
   if (!idle || !globe) return;
   if (unused > BACK_AFTER) {
     if (selected !== null) select(null);

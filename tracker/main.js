@@ -46,6 +46,7 @@ let startsWithWindows = null;       // what Windows was last told
 let wallMode = null;
 let awake = null;                   // keeps the screen on
 let shownConfig = null;             // the settings and orbits the window has
+let ionResult = null;               // what came of the Cesium account, for the settings page
 
 // The window's files come from app://tracker/, because a page opened straight from a file can't load
 // everything CesiumJS needs. /my-models/ is the user's own models folder.
@@ -153,6 +154,7 @@ function tick() {
     not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
     test_kind: test.kind,
     led_result: led.result,
+    ion_result: ionResult,
     addresses: server.problem ? [] : server.addresses(),
   };
   for (const w of [window, settingsWindow]) if (w?.isVisible()) w.webContents.send('status', live);
@@ -181,6 +183,12 @@ function useWindowSettings(s) {
     powerSaveBlocker.stop(awake);
     awake = null;
   }
+}
+
+/** Links open in the browser, not in the app. */
+function openLink({ url }) {
+  if (url.startsWith('https://')) shell.openExternal(url);
+  return { action: 'deny' };
 }
 
 // Where the main window was, so that it comes back on the same monitor.
@@ -218,7 +226,7 @@ function showWindow() {
     icon: file('icon.png'),
     webPreferences: { preload: file('window/preload.cjs'), spellcheck: false },
   });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(openLink);
   window.webContents.on('will-navigate', (event, url) => { if (url !== window.webContents.getURL()) event.preventDefault(); }); // only reloads
   window.webContents.on('did-finish-load', () => { shownConfig = null; tick(); });
   window.webContents.on('render-process-gone', () => { if (!quitting) setTimeout(() => window?.isDestroyed() || window?.reload(), 5000); });
@@ -259,7 +267,7 @@ function showSettings() {
     icon: file('icon.png'),
     webPreferences: { preload: file('window/preload.cjs'), spellcheck: false },
   });
-  settingsWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  settingsWindow.webContents.setWindowOpenHandler(openLink);
   settingsWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   settingsWindow.webContents.on('will-prevent-unload', (event) => { // there are unsaved changes
     const choice = dialog.showMessageBoxSync(settingsWindow, {
@@ -316,6 +324,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.on('full-screen', () => window.setFullScreen(!window.isFullScreen()));
     ipcMain.on('open-settings', showSettings);
+    ipcMain.on('ion-result', (event, result) => { ionResult = result; });
     ipcMain.on('open-settings-file', openSettingsFile);
     ipcMain.on('open-models', () => shell.openPath(ownModels));
     ipcMain.handle('load-settings', () => {

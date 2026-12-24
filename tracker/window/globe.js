@@ -1,5 +1,5 @@
 // The 3D globe. The Earth stays still, with my location in the middle, and everything else moves
-// around it. Uses CesiumJS without a Cesium account: the Earth pictures are in this folder.
+// around it. The Earth pictures are in this folder. With a Cesium account, sharper ones go on top (ion.js).
 //
 // - Orbits are drawn as one trip around, in a frame that doesn't turn with the Earth, and turned
 //   into place for each picture.
@@ -14,12 +14,14 @@
 
 import { averageAltitude, earthAngle, groundCircle, groundRadius, isGeostationary, pathAround, passCircle, positionAt, readOrbit } from '../orbits.js';
 import { lookFor, MODELS, rulesFor } from '../rules.js';
+import { IonPictures } from './ion.js';
 
 const C = Cesium;
 const OVERHEAD = '#ffc35c', COMM = '#5fd6c4', PLACE = '#ffffff';
 const DRIFT = 4, DRIFT_TIME = 20 * 60 * 1000; // degrees around my location, and how long one round takes
 const EARTH_TURN = 7.292e-5; // radians per second
 const FILL = 0.8; // how much of the view's height or width the Earth takes up
+const CLOSEST = 400e3, CLOSEST_SHARP = 50e3; // meters: closer than this, the pictures get blurry
 const meters = (p) => new C.Cartesian3(p.x * 1000, p.y * 1000, p.z * 1000);
 const lonLat = (p) => { const c = C.Cartographic.fromCartesian(p); return [c.longitude, c.latitude]; };
 const ms = (julian) => C.JulianDate.toDate(julian).getTime();
@@ -64,8 +66,11 @@ function marker(symbol, css) {
 }
 
 export class Globe {
-  /** `onPick` gets a catalog number, or null for a click beside everything. */
-  constructor(container, timelineContainer, onPick) {
+  /**
+   * `onPick` gets a catalog number, or null for a click beside everything. `onIon` gets what came of the
+   * Cesium account: { ok, text }, or null without one.
+   */
+  constructor(container, timelineContainer, credits, onPick, onIon) {
     this.satellites = new Map(); // catalog number -> what is drawn for it
     this.circles = new Map();
     this.selected = null;
@@ -73,7 +78,7 @@ export class Globe {
 
     this.widget = new C.CesiumWidget(container, {
       baseLayer: C.ImageryLayer.fromProviderAsync(C.SingleTileImageryProvider.fromUrl('earth-day.jpg')),
-      creditContainer: document.createElement('div'), // the credits are on the settings page
+      creditContainer: credits, // hidden without a Cesium account: the credits are on the settings page
       requestRenderMode: true, // draws only when something moves
       maximumRenderTimeChange: 0.1,
       scene3DOnly: true,
@@ -84,16 +89,26 @@ export class Globe {
     this.camera = camera;
     this.clock = clock;
 
-    const night = C.ImageryLayer.fromProviderAsync(C.SingleTileImageryProvider.fromUrl('earth-night.jpg'));
-    night.dayAlpha = 0;
-    night.brightness = 3; // the night side is drawn at a third of its brightness
-    scene.imageryLayers.add(night);
+    const layers = scene.imageryLayers;
+    const atNight = { dayAlpha: 0, brightness: 3 }; // the night side is drawn at a third of its brightness
+    const night = C.ImageryLayer.fromProviderAsync(C.SingleTileImageryProvider.fromUrl('earth-night.jpg'), atNight);
+    layers.add(night);
+    this.ion = new IonPictures(layers, [
+      { asset: 3954, name: 'Sentinel-2', above: layers.get(0), look: {} },
+      { asset: 3812, name: 'Earth at Night', above: night, look: atNight },
+    ], () => {
+      credits.hidden = !this.ion.shown;
+      scene.screenSpaceCameraController.minimumZoomDistance = this.ion.shown ? CLOSEST_SHARP : CLOSEST;
+      scene.requestRender();
+      onIon(this.ion.result);
+    });
     scene.globe.enableLighting = true;
     scene.globe.showGroundAtmosphere = false; // it turns the night side black
     // Day and night at every zoom, rather than only from far away.
     scene.globe.lightingFadeOutDistance = scene.globe.nightFadeOutDistance = 0;
     scene.globe.lightingFadeInDistance = scene.globe.nightFadeInDistance = 1;
-    scene.screenSpaceCameraController.minimumZoomDistance = 400e3;
+    scene.globe.tileCacheSize = 300; // so that wall mode's drift doesn't ask Cesium for the same pieces again
+    scene.screenSpaceCameraController.minimumZoomDistance = CLOSEST;
     scene.screenSpaceCameraController.maximumZoomDistance = 400e6;
 
     this.rings = scene.primitives.add(new C.PolylineCollection());
@@ -119,6 +134,7 @@ export class Globe {
     for (const type of ['pointerdown', 'wheel']) scene.canvas.addEventListener(type, () => { this.centered = false; });
     new ResizeObserver(() => {
       this.timeline.resize();
+      scene.globe.maximumScreenSpaceError = 1.33 / devicePixelRatio; // as much detail as the screen can show
       if (this.centered) this.center(0);
       scene.requestRender();
     }).observe(container);
@@ -184,6 +200,7 @@ export class Globe {
   setConfig(settings, orbits, badModels) {
     const moved = JSON.stringify(settings.my_location) !== JSON.stringify(this.settings?.my_location);
     this.settings = settings;
+    this.ion.use(settings.cesium_token);
     this.widget.entities.removeAll();
     this.rings.removeAll();
     for (const drawn of this.circles.values()) drawn.forEach((primitive) => this.scene.primitives.remove(primitive));

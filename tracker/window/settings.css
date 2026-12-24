@@ -21,7 +21,7 @@ input[type="checkbox"] { width: 1.1rem; height: 1.1rem; margin: 0; accent-color:
 .field { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; }
 .field label { display: flex; align-items: center; }
 .field label span, legend { width: 10rem; flex: none; }
-.field input[type="text"], .field select { width: 21rem; max-width: 100%; }
+.field input:is([type="text"], [type="password"]), .field select { width: 21rem; max-width: 100%; }
 .field input[type="number"], .field input[type="time"] { width: 8.5rem; }
 .field small, fieldset small { color: var(--quiet); font-size: .9rem; }
 .field button, fieldset button { padding: .15rem .6rem; font-size: .9rem; }

@@ -29,7 +29,7 @@ Read when relevant:
   hardware simulation. This is a hobby project, and trying things on the board is fine.
 - Run `npm test` in `tracker/` after changing the tracker, and keep those tests small too. It must follow
   CelesTrak's rules (top of `celestrak.js`): never ask for the same data twice within 2 hours, tests
-  and experiments included. The user's real location stays in their settings file, never in the repo.
+  and experiments included. The user's real location and Cesium token stay in their settings file, never in the repo.
 - When the tracker's settings, status JSON or behaviour change, update `tracker/README.md` too.
 - Passwords go in `secrets.h` (ignored by git). Never print or commit them. When adding one, add a
   placeholder to `secrets.example.h`.

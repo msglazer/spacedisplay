@@ -1,7 +1,7 @@
 {
   "name": "satellite-tracker",
   "productName": "Satellite Tracker",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Shows which of your satellites are overhead or in a comm pass",
   "license": "UNLICENSED",
   "private": true,

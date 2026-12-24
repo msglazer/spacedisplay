@@ -17,6 +17,7 @@
   <a href="#groups">Groups</a>
   <a href="#stations">Ground stations</a>
   <a href="#models">3D models</a>
+  <a href="#earth">Earth picture</a>
   <a href="#board">Display board</a>
   <a href="#wall">Wall and startup</a>
   <a href="#orbits">Orbit data</a>
@@ -72,6 +73,19 @@
     <p id="modelProblem" class="warn" role="status"></p>
   </section>
 
+  <section id="earth">
+    <h1>Earth picture</h1>
+    <p class="quiet">A free Cesium account gives sharper pictures of the Earth. You see it most when you zoom in. On Cesium's website:</p>
+    <ol class="quiet">
+      <li><a href="https://ion.cesium.com/signup" target="_blank">Make an account</a>.</li>
+      <li>In the <a href="https://ion.cesium.com/assetdepot" target="_blank">Asset Depot</a>, add "Sentinel-2" and "Earth at Night" to your assets.</li>
+      <li>Copy a token from <a href="https://ion.cesium.com/tokens" target="_blank">Access Tokens</a>, paste it here and press Save.</li>
+    </ol>
+    <div id="earthFields" class="fields"></div>
+    <p id="ionResult" class="quiet" role="status"></p>
+    <p class="quiet">The token stays in the settings file on this computer. Take it out before you share that file.</p>
+  </section>
+
   <section id="board">
     <h1>Display board</h1>
     <p class="quiet">The app can light the overhead LED on the SpaceDisplay. The LED goes off by itself within 30 seconds if this app stops.</p>
@@ -109,7 +123,7 @@
   <section id="about">
     <h1>File and credits</h1>
     <p><button id="openFile" type="button">Open settings file</button> <span class="quiet">To back it up, or edit it by hand.</span></p>
-    <p class="quiet">Orbits from CelesTrak. Earth pictures from NASA. Globe by CesiumJS. <span id="version"></span></p>
+    <p class="quiet">Orbits from CelesTrak. Built-in Earth pictures from NASA. Globe by CesiumJS. <span id="version"></span></p>
   </section>
 </main>
 
