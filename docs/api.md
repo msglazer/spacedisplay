@@ -1,5 +1,8 @@
 # ESP32: Wi-Fi, HTTP API and updates
 
+This is the board's API. The Satellite Tracker has its own, on the PC it runs on:
+[Status for other devices](../tracker/README.md#status-for-other-devices).
+
 - WiFiManager setup portal (non-blocking) on hotspot `SpaceDisplay-Setup` when no saved
   network works. `wifireset` on USB serial, or holding BOOT (GPIO0) 5 s, forgets Wi-Fi.
 - DHCP, mDNS `spacedisplay.local`, ArduinoOTA (set `OTA_PASSWORD`).
@@ -21,6 +24,11 @@ Details in both sketch headers. In short:
 - `tools/teensy_update_wifi.ps1` builds the Teensy sketch and uploads the .hex to
   `POST /api/teensy/update` (HTTP Basic, user `admin`, password = `OTA_PASSWORD`; curl prompts
   the user, so Claude can't run this step).
+- `GET /api/teensy/update` gives the progress (`state`, `sent`, `size`, `error`), also in
+  `/api/status` as `teensy_update`. `POST /api/teensy/update/abort` (same password) stops an update,
+  until the Teensy starts installing.
+- Errors: 401 wrong or no password, 409 an update is already running or it is too late to abort. While
+  an update runs, count and brightness commands answer 503.
 - ESP32 checks the hex, stores the image as `/teensy.bin` on FFat, sends it in lock-step
   (`FW BEGIN/DATA/COMMIT/ABORT`, 256-byte blocks, CRC-32 per block and image). Done only when
   the Teensy's `VERSION` reply reports the same image size + CRC.
