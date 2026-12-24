@@ -2,29 +2,76 @@
 //
 //   settings.js   the settings file        orbits.js   overhead, comm pass, next pass
 //   celestrak.js  orbit downloads          server.js   status for other devices
-//   window/       what you see
+//   rules.js      which settings apply     window/     what you see: the globe and the panel
+//
+// The window works out positions itself, with the same orbits.js, so that it can move smoothly and
+// look ahead. What other devices get always comes from here.
 //
 // Everything is worked out here, once a second, whether or not the window is open. Closing the
 // window leaves the app running as an icon by the clock; Quit is in that icon's menu.
 //
 // Settings and orbit data are in %APPDATA%\Satellite Tracker, not in the repo.
 
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, shell, Tray } from 'electron';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { OrbitStore } from './celestrak.js';
 import { Tracker } from './orbits.js';
+import { lookFor, MODELS } from './rules.js';
 import { StatusServer } from './server.js';
 import { Settings } from './settings.js';
 
 const TEST_LENGTH = 30 * 1000;
 const file = (name) => path.join(import.meta.dirname, name);
+const TYPES = {
+  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.xml': 'text/xml',
+};
 
-let settings, orbits, tracker, server, window, tray;
+let settings, orbits, tracker, server, window, tray, ownModels;
 let status = null;                  // what other devices get
 let test = { kind: null, until: 0 }; // kind: 'overhead' or 'comm_pass'
 let quitting = false;
 let saidStillRunning = false;
+let shownConfig = null;             // the settings and orbits the window has
+
+// The window's files come from app://tracker/, because a page opened straight from a file can't load
+// everything CesiumJS needs. /my-models/ is the user's own models folder.
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+async function serveFile(request) {
+  const name = decodeURIComponent(new URL(request.url).pathname);
+  const own = name.startsWith('/my-models/');
+  const folder = own ? ownModels : import.meta.dirname;
+  const full = path.join(folder, own ? name.slice('/my-models/'.length) : name);
+  if (!full.startsWith(folder + path.sep)) return new Response(null, { status: 403 });
+  try {
+    return new Response(await fs.promises.readFile(full), { headers: { 'Content-Type': TYPES[path.extname(full).toLowerCase()] ?? 'application/octet-stream' } });
+  } catch {
+    return new Response(null, { status: 404 });
+  }
+}
+
+/** Returns the user's own models that can't be used, as file name -> what is wrong. */
+function checkModels(s) {
+  const wrong = {};
+  for (const name of s.satellites.map((sat) => lookFor(sat, s).model)) {
+    if (!name || MODELS.includes(name)) continue;
+    try {
+      const f = fs.openSync(path.join(ownModels, name));
+      const start = Buffer.alloc(12); // "glTF", version, file length
+      fs.readSync(f, start);
+      const { size } = fs.fstatSync(f);
+      fs.closeSync(f);
+      if (start.toString('latin1', 0, 4) !== 'glTF' || start.readUInt32LE(4) !== 2) wrong[name] = `Model ${name} isn't a GLB (glTF 2) file.`;
+      else if (start.readUInt32LE(8) !== size) wrong[name] = `Model ${name} is incomplete. Try copying it again.`;
+    } catch {
+      wrong[name] = `Model ${name} isn't in the models folder (${ownModels}).`;
+    }
+  }
+  return wrong;
+}
 
 function tick() {
   settings.reload();
@@ -39,11 +86,13 @@ function tick() {
 
   const downloads = numbers.map((n) => orbits.entry(n).fetched_at).filter(Boolean);
   const lastDownload = downloads.length ? Math.max(...downloads) : null;
+  const badModels = checkModels(s);
   const problems = [
     settings.problem,
     orbits.state.stopped && `Orbit updates stopped: CelesTrak gave an unexpected answer (${orbits.state.stopped.why}). Using the saved orbits until you press Update now.`,
     orbits.state.offline_at && 'CelesTrak can\'t be reached. Using the saved orbits, and trying again within 2 hours.',
     orbits.saveProblem,
+    ...Object.values(badModels),
     server.problem,
   ].filter(Boolean);
 
@@ -53,9 +102,13 @@ function tick() {
     problems,
   };
   if (window?.isVisible()) {
+    const config = { settings: s, orbits: Object.fromEntries(numbers.map((n) => [n, orbits.orbit(n)])), badModels: Object.keys(badModels) };
+    if (JSON.stringify(config) !== shownConfig) {
+      shownConfig = JSON.stringify(config);
+      window.webContents.send('config', config);
+    }
     window.webContents.send('status', {
       ...status,
-      place: s.my_location.name,
       updating: orbits.updating,
       update_unlocks_at: orbits.unlocksAt(),
       not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
@@ -77,15 +130,15 @@ function showWindow() {
   window = new BrowserWindow({
     width: 1200,
     height: 800,
-    minWidth: 640,
-    minHeight: 480,
+    minWidth: 900,
+    minHeight: 600,
     backgroundColor: '#0b1120',
     icon: file('icon.png'),
     webPreferences: { preload: file('window/preload.cjs'), spellcheck: false },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
-  window.webContents.on('did-finish-load', tick);
+  window.webContents.on('did-finish-load', () => { shownConfig = null; tick(); });
   window.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -95,7 +148,7 @@ function showWindow() {
       tray.displayBalloon({ iconType: 'info', title: 'Satellite Tracker is still running', content: 'Click its icon by the clock to open it again, or right-click it to quit.' });
     }
   });
-  window.loadFile(file('window/index.html'));
+  window.loadURL('app://tracker/window/index.html');
 }
 
 function openSettings() {
@@ -107,11 +160,14 @@ if (!app.requestSingleInstanceLock()) {
   app.quit(); // already running: that copy shows its window instead
 } else {
   app.on('second-instance', showWindow);
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; window?.destroy(); }); // without waiting for the globe
   app.on('window-all-closed', () => {}); // keep running
   app.whenReady().then(() => {
     const folder = app.getPath('userData');
     settings = new Settings(folder);
+    ownModels = path.join(folder, 'models');
+    fs.mkdirSync(ownModels, { recursive: true });
+    protocol.handle('app', serveFile);
     orbits = new OrbitStore(path.join(folder, 'orbits.json'));
     tracker = new Tracker();
     server = new StatusServer(() => status);
@@ -126,6 +182,7 @@ if (!app.requestSingleInstanceLock()) {
       tick();
     });
     ipcMain.on('open-settings', openSettings);
+    ipcMain.on('open-models', () => shell.openPath(ownModels));
 
     Menu.setApplicationMenu(null);
     tray = new Tray(nativeImage.createFromPath(file('icon.png')).resize({ width: 32, height: 32 }));

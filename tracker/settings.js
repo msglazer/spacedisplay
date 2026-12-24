@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { MODELS, SYMBOLS } from './rules.js';
 
 // Public places and satellites, so the app shows something before it has been set up.
 export const EXAMPLE = {
@@ -19,9 +20,9 @@ export const EXAMPLE = {
     { name: 'Fairbanks', latitude: 64.9764, longitude: -147.5208, altitude_m: 385 },
     { name: 'Svalbard', latitude: 78.2298, longitude: 15.3978, altitude_m: 458 },
   ],
-  groups: [{ name: 'Landsat', stations: ['Fairbanks', 'Svalbard'] }],
+  groups: [{ name: 'Landsat', model: 'panels', stations: ['Fairbanks', 'Svalbard'] }],
   satellites: [
-    { name: 'ISS', catalog_number: 25544 },
+    { name: 'ISS', catalog_number: 25544, model: 'station' },
     { name: 'LANDSAT 8', catalog_number: 39084, group: 'Landsat' },
     { name: 'LANDSAT 9', catalog_number: 49260, group: 'Landsat', overhead_deg: 45 },
   ],
@@ -57,6 +58,13 @@ export function checkSettings(s) {
     if (v.overhead_deg !== undefined) number(v.overhead_deg, `${where}: overhead_deg`, 0, 90);
     if (v.comm_deg !== undefined) number(v.comm_deg, `${where}: comm_deg`, 0, 90);
   };
+  const look = (v, where) => {
+    if (v.color !== undefined && !/^#[0-9a-f]{6}$/i.test(v.color)) fail(`${where}: color should look like "#7cc4ff"`);
+    if (v.symbol !== undefined && !SYMBOLS.includes(v.symbol)) fail(`${where}: symbol should be one of ${SYMBOLS.join(', ')}`);
+    if (v.model !== undefined && !MODELS.includes(v.model) && !/^[^\\/:*?"<>|]+\.glb$/i.test(v.model)) {
+      fail(`${where}: model should be ${MODELS.join(', ')}, or the name of a .glb file in the models folder`);
+    }
+  };
   const stationNames = (v, where) => {
     if (v.stations === undefined) return;
     list(v.stations, `${where}: stations`);
@@ -80,9 +88,10 @@ export function checkSettings(s) {
   list(s.groups, 'groups');
   s.groups.forEach((g, i) => {
     const where = `Group ${g?.name || i + 1}`;
-    object(g, where, ['name', 'overhead_deg', 'comm_deg', 'stations']);
+    object(g, where, ['name', 'color', 'symbol', 'model', 'overhead_deg', 'comm_deg', 'stations']);
     text(g.name, `${where}: name`);
     angles(g, where);
+    look(g, where);
     stationNames(g, where);
   });
   noRepeats(s.groups.map((g) => g.name), 'Group');
@@ -90,28 +99,17 @@ export function checkSettings(s) {
   list(s.satellites, 'satellites');
   s.satellites.forEach((sat, i) => {
     const where = `Satellite ${sat?.name || i + 1}`;
-    object(sat, where, ['name', 'catalog_number', 'group', 'overhead_deg', 'comm_deg', 'stations']);
+    object(sat, where, ['name', 'catalog_number', 'group', 'color', 'symbol', 'model', 'overhead_deg', 'comm_deg', 'stations']);
     text(sat.name, `${where}: name`);
     number(sat.catalog_number, `${where}: catalog_number`, 1, 999999999);
     if (!Number.isInteger(sat.catalog_number)) fail(`${where}: catalog_number should be a whole number`);
     if (sat.group !== undefined && !s.groups.some((g) => g.name === sat.group)) fail(`${where} is in group "${sat.group}", which isn't in the groups list`);
     angles(sat, where);
+    look(sat, where);
     stationNames(sat, where);
   });
   noRepeats(s.satellites.map((sat) => sat.catalog_number), 'Catalog number');
   return s;
-}
-
-/** A satellite's own value if it has one, then its group's, then the default. */
-export function rulesFor(sat, settings) {
-  const group = settings.groups.find((g) => g.name === sat.group);
-  const pick = (key, fallback) => sat[key] ?? group?.[key] ?? fallback;
-  const names = pick('stations', null);
-  return {
-    overhead_deg: pick('overhead_deg', settings.overhead_deg),
-    comm_deg: pick('comm_deg', settings.comm_deg),
-    stations: names ? settings.stations.filter((st) => names.includes(st.name)) : settings.stations,
-  };
 }
 
 // Notepad can put an invisible mark at the start of a file, which JSON doesn't allow.

@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
-import { lookAngles, Tracker } from '../orbits.js';
-import { checkSettings, EXAMPLE, rulesFor, Settings } from '../settings.js';
+import { lookAngles, passCircle, positionAt, readOrbit, Tracker } from '../orbits.js';
+import { lookFor, rulesFor } from '../rules.js';
+import { checkSettings, EXAMPLE, Settings } from '../settings.js';
 
 const LANDSAT8 = `OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT
 LANDSAT 8,2013-008A,2026-12-23T11:37:51.841920,14.57112876,.0001187,98.2103,65.1504,95.1448,264.9886,0,U,39084,999,72546,.37949E-4,.126E-5,0`;
@@ -53,6 +54,15 @@ test('the next pass matches Skyfield, and overhead turns on and off with it', ()
   assert.equal(at('2026-12-24T16:18:08Z').overhead, false);
   assert.equal(at('2026-12-24T16:18:16Z').overhead, true);
   assert.equal(at('2026-12-24T16:21:49Z').overhead, false);
+});
+
+test('the pass circle runs through where the satellite is when a pass starts', () => {
+  const p = positionAt(readOrbit(orbit), Date.parse('2026-12-24T16:18:12Z'));
+  const circle = passCircle(EXAMPLE.my_location, 30, Math.hypot(p.x, p.y, p.z), 3600);
+  const { longitude, latitude } = new Tracker().status(
+    { ...EXAMPLE, groups: [], satellites: [{ name: 'LANDSAT 8', catalog_number: 39084 }] }, () => orbit, Date.parse('2026-12-24T16:18:12Z')).satellites[0];
+  const nearest = Math.min(...circle.map(([lon, lat]) => Math.hypot((lon - longitude) * Math.cos(lat * Math.PI / 180), lat - latitude)));
+  assert.ok(nearest < 0.1, `${nearest} degrees away`);
 });
 
 test('downloads once a day, and a new satellite right away', async () => {
@@ -121,13 +131,15 @@ test('without internet it waits 2 hours, but Update now still works', async () =
 test('a satellite uses its own angle, then its group\'s, then the default', () => {
   const settings = checkSettings({
     ...EXAMPLE,
-    groups: [{ name: 'G', overhead_deg: 50, stations: ['Wallops'] }],
+    groups: [{ name: 'G', overhead_deg: 50, stations: ['Wallops'], model: 'panels', color: '#ffffff' }],
     satellites: [],
   });
   assert.equal(rulesFor({}, settings).overhead_deg, 30);
   assert.equal(rulesFor({ group: 'G' }, settings).overhead_deg, 50);
   assert.equal(rulesFor({ group: 'G', overhead_deg: 0 }, settings).overhead_deg, 0);
   assert.deepEqual(rulesFor({ group: 'G' }, settings).stations.map((st) => st.name), ['Wallops']);
+  assert.deepEqual(lookFor({ group: 'G' }, settings), { color: '#ffffff', model: 'panels', symbol: 'dot' });
+  assert.deepEqual(lookFor({ group: 'G', symbol: 'star' }, settings), { color: '#ffffff', model: null, symbol: 'star' });
 });
 
 test('a broken settings file is reported and the last good one is used', () => {

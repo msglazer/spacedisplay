@@ -1,7 +1,7 @@
 {
   "name": "satellite-tracker",
   "productName": "Satellite Tracker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shows which of your satellites are overhead or in a comm pass",
   "license": "UNLICENSED",
   "private": true,
@@ -12,6 +12,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "cesium": "1.148.1",
     "satellite.js": "7.2.0"
   },
   "devDependencies": {

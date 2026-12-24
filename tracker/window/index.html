@@ -1,42 +1,41 @@
 <!DOCTYPE html>
-<!-- The app's window. window.js fills it in once a second with what main.js worked out. -->
+<!-- The app's window. window.js fills in the panel, globe.js draws the globe.
+     CesiumJS can't start without 'unsafe-eval'. Nothing here is loaded from the internet. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'">
 <title>Satellite Tracker</title>
+<link rel="stylesheet" href="../node_modules/cesium/Build/Cesium/Widgets/CesiumWidget/CesiumWidget.css">
+<link rel="stylesheet" href="../node_modules/cesium/Build/Cesium/Widgets/Timeline/Timeline.css">
 <link rel="stylesheet" href="window.css">
-<script src="window.js" defer></script>
+<script src="../node_modules/cesium/Build/Cesium/Cesium.js"></script>
+<script src="window.js" type="module"></script>
 </head>
 <body>
-<main>
-  <div id="problems" role="status"></div>
+<aside>
   <header>
     <p id="clock"><span id="local"></span> <span id="utc"></span></p>
-    <p id="testing" hidden>Test running: not a real pass</p>
+    <p id="testing" class="badge" hidden>Test running: not a real pass</p>
+    <p id="ahead" class="badge" hidden></p>
   </header>
+  <div id="problems" role="status"></div>
 
-  <section id="passes">
-    <article id="overhead" class="pass">
-      <h1>Overhead</h1>
-      <p class="now"></p>
-      <p class="next"></p>
-    </article>
-    <article id="comm" class="pass">
-      <h1>Comm pass</h1>
-      <p class="now"></p>
-      <p class="next"></p>
-    </article>
-  </section>
+  <article id="overhead" class="pass">
+    <h1>Overhead</h1>
+    <p class="now"></p>
+    <button class="next" title="Show this pass on the globe"></button>
+  </article>
+  <article id="comm" class="pass">
+    <h1>Comm pass</h1>
+    <p class="now"></p>
+    <button class="next" title="Show this pass on the globe"></button>
+  </article>
 
-  <table>
-    <thead>
-      <tr><th>Satellite</th><th>Now</th><th class="number" id="elevationHead">Elevation</th><th class="number">Altitude</th><th>Orbit data from</th></tr>
-    </thead>
-    <tbody id="satellites"></tbody>
-  </table>
+  <ul id="satellites" aria-label="Satellites"></ul>
 
-  <footer>
+  <details>
+    <summary>Orbit data, tests and settings</summary>
     <section>
       <h2>Orbit data</h2>
       <p id="downloaded"></p>
@@ -48,14 +47,34 @@
     </section>
     <section>
       <h2>Settings</h2>
-      <p><button id="settings">Edit settings file</button></p>
+      <p><button id="settings">Edit settings file</button> <button id="models">Open models folder</button></p>
       <p class="quiet">Changes apply when you save the file.</p>
     </section>
     <section>
       <h2>Status for other devices</h2>
       <ul id="addresses"></ul>
     </section>
-  </footer>
+    <section>
+      <h2>Credits</h2>
+      <p class="quiet">Orbits from CelesTrak. Earth pictures from NASA.</p>
+      <div id="credits"></div>
+    </section>
+  </details>
+</aside>
+
+<main>
+  <div id="globe"></div>
+  <div id="controls">
+    <button id="center">Center</button>
+    <span id="speeds" role="group" aria-label="Speed">
+      <button id="now" aria-pressed="true">Now</button>
+      <button data-speed="1">1×</button>
+      <button data-speed="30">30×</button>
+      <button data-speed="120">120×</button>
+    </span>
+    <span class="quiet">Click the bar to look ahead</span>
+  </div>
+  <div id="timeline"></div>
 </main>
 </body>
 </html>
