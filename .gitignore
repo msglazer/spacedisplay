@@ -8,6 +8,7 @@ build/
 *.elf
 *.map
 tools/teensy_build_log.txt
+node_modules/
 
 # Editor and OS files
 *.bak

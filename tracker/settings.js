@@ -1,0 +1,162 @@
+// Loads and checks the settings file. The app only ever writes the first, example version of it;
+// after that it is edited by hand and re-read whenever it changes.
+//
+// If the file can't be used, the last copy that worked is used instead, and `problem` says why.
+// The broken file is left alone so it can be fixed.
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Public places and satellites, so the app shows something before it has been set up.
+export const EXAMPLE = {
+  overhead_deg: 30,
+  comm_deg: 10,
+  daily_update: '03:00',
+  port: 8787,
+  my_location: { name: 'Kennedy Space Center', latitude: 28.5729, longitude: -80.649, altitude_m: 3 },
+  stations: [
+    { name: 'Wallops', latitude: 37.9249, longitude: -75.4765, altitude_m: 10 },
+    { name: 'Fairbanks', latitude: 64.9764, longitude: -147.5208, altitude_m: 385 },
+    { name: 'Svalbard', latitude: 78.2298, longitude: 15.3978, altitude_m: 458 },
+  ],
+  groups: [{ name: 'Landsat', stations: ['Fairbanks', 'Svalbard'] }],
+  satellites: [
+    { name: 'ISS', catalog_number: 25544 },
+    { name: 'LANDSAT 8', catalog_number: 39084, group: 'Landsat' },
+    { name: 'LANDSAT 9', catalog_number: 49260, group: 'Landsat', overhead_deg: 45 },
+  ],
+};
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Throws an Error with a readable message if anything is wrong. Returns the settings. */
+export function checkSettings(s) {
+  const fail = (message) => { throw new Error(message); };
+  const object = (v, where, allowed) => {
+    if (!isObject(v)) fail(`${where} should be in { } brackets`);
+    // Catches typing mistakes that would otherwise be ignored without a word.
+    for (const key of Object.keys(v)) if (!allowed.includes(key)) fail(`${where} has an unknown setting "${key}"`);
+  };
+  const list = (v, where) => { if (!Array.isArray(v)) fail(`${where} should be a list in [ ] brackets`); };
+  const number = (v, where, min, max) => {
+    if (typeof v !== 'number' || !(v >= min && v <= max)) fail(`${where} should be a number from ${min} to ${max}`);
+  };
+  const text = (v, where) => { if (typeof v !== 'string' || !v.trim()) fail(`${where} is missing`); };
+  const place = (v, where) => {
+    object(v, where, ['name', 'latitude', 'longitude', 'altitude_m']);
+    text(v.name, `${where}: name`);
+    number(v.latitude, `${where}: latitude`, -90, 90);
+    number(v.longitude, `${where}: longitude`, -180, 180);
+    if (v.altitude_m !== undefined) number(v.altitude_m, `${where}: altitude_m`, -500, 9000);
+  };
+  const noRepeats = (values, what) => {
+    const seen = new Set();
+    for (const v of values) { if (seen.has(v)) fail(`${what} "${v}" is listed twice`); seen.add(v); }
+  };
+  const angles = (v, where) => {
+    if (v.overhead_deg !== undefined) number(v.overhead_deg, `${where}: overhead_deg`, 0, 90);
+    if (v.comm_deg !== undefined) number(v.comm_deg, `${where}: comm_deg`, 0, 90);
+  };
+  const stationNames = (v, where) => {
+    if (v.stations === undefined) return;
+    list(v.stations, `${where}: stations`);
+    for (const name of v.stations) {
+      if (!s.stations.some((st) => st.name === name)) fail(`${where} uses ground station "${name}", which isn't in the stations list`);
+    }
+  };
+
+  object(s, 'The settings file', Object.keys(EXAMPLE));
+  number(s.overhead_deg, 'overhead_deg', 0, 90);
+  number(s.comm_deg, 'comm_deg', 0, 90);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.daily_update)) fail('daily_update should be a 24-hour time such as "03:00"');
+  number(s.port, 'port', 1024, 65535);
+  if (!Number.isInteger(s.port)) fail('port should be a whole number');
+  place(s.my_location, 'my_location');
+
+  list(s.stations, 'stations');
+  s.stations.forEach((st, i) => place(st, `Ground station ${st?.name || i + 1}`));
+  noRepeats(s.stations.map((st) => st.name), 'Ground station');
+
+  list(s.groups, 'groups');
+  s.groups.forEach((g, i) => {
+    const where = `Group ${g?.name || i + 1}`;
+    object(g, where, ['name', 'overhead_deg', 'comm_deg', 'stations']);
+    text(g.name, `${where}: name`);
+    angles(g, where);
+    stationNames(g, where);
+  });
+  noRepeats(s.groups.map((g) => g.name), 'Group');
+
+  list(s.satellites, 'satellites');
+  s.satellites.forEach((sat, i) => {
+    const where = `Satellite ${sat?.name || i + 1}`;
+    object(sat, where, ['name', 'catalog_number', 'group', 'overhead_deg', 'comm_deg', 'stations']);
+    text(sat.name, `${where}: name`);
+    number(sat.catalog_number, `${where}: catalog_number`, 1, 999999999);
+    if (!Number.isInteger(sat.catalog_number)) fail(`${where}: catalog_number should be a whole number`);
+    if (sat.group !== undefined && !s.groups.some((g) => g.name === sat.group)) fail(`${where} is in group "${sat.group}", which isn't in the groups list`);
+    angles(sat, where);
+    stationNames(sat, where);
+  });
+  noRepeats(s.satellites.map((sat) => sat.catalog_number), 'Catalog number');
+  return s;
+}
+
+/** A satellite's own value if it has one, then its group's, then the default. */
+export function rulesFor(sat, settings) {
+  const group = settings.groups.find((g) => g.name === sat.group);
+  const pick = (key, fallback) => sat[key] ?? group?.[key] ?? fallback;
+  const names = pick('stations', null);
+  return {
+    overhead_deg: pick('overhead_deg', settings.overhead_deg),
+    comm_deg: pick('comm_deg', settings.comm_deg),
+    stations: names ? settings.stations.filter((st) => names.includes(st.name)) : settings.stations,
+  };
+}
+
+// Notepad can put an invisible mark at the start of a file, which JSON doesn't allow.
+const parse = (text) => checkSettings(JSON.parse(text.replace(/^\uFEFF/, '')));
+
+export class Settings {
+  constructor(folder) {
+    this.file = path.join(folder, 'settings.json');
+    this.goodCopy = path.join(folder, 'settings.last-good.json');
+    this.current = null;
+    this.problem = null;
+    this.lastText = undefined;
+    if (!fs.existsSync(this.file) && !fs.existsSync(this.goodCopy)) {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify(EXAMPLE, null, 2) + '\n');
+    }
+    this.reload();
+  }
+
+  /** Re-reads the file. Returns true if the settings in use changed. */
+  reload() {
+    let text = null;
+    try { text = fs.readFileSync(this.file, 'utf8'); } catch { /* reported below */ }
+    if (text === this.lastText) return false;
+    this.lastText = text;
+    try {
+      if (text === null) throw new Error('the file is missing or can\'t be opened');
+      this.current = parse(text);
+      this.problem = null;
+      try { fs.writeFileSync(this.goodCopy, text); } catch { /* only a spare copy */ }
+      return true;
+    } catch (error) {
+      const why = error instanceof SyntaxError ? `it isn't valid JSON (${error.message})` : error.message;
+      if (this.current) {
+        this.problem = `Settings not updated: ${why}. Still using the previous settings.`;
+        return false;
+      }
+      try {
+        this.current = parse(fs.readFileSync(this.goodCopy, 'utf8'));
+        this.problem = `Settings file can't be used: ${why}. Using the last copy that worked.`;
+      } catch {
+        this.current = structuredClone(EXAMPLE);
+        this.problem = `Settings file can't be used: ${why}. Using the example settings.`;
+      }
+      return true;
+    }
+  }
+}

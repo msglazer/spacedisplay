@@ -1,0 +1,145 @@
+// A few quick checks of the parts that are hard to check by eye. Run with: npm test
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { beforeEach, test } from 'node:test';
+import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
+import { lookAngles, Tracker } from '../orbits.js';
+import { checkSettings, EXAMPLE, rulesFor, Settings } from '../settings.js';
+
+const LANDSAT8 = `OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT
+LANDSAT 8,2013-008A,2026-12-23T11:37:51.841920,14.57112876,.0001187,98.2103,65.1504,95.1448,264.9886,0,U,39084,999,72546,.37949E-4,.126E-5,0`;
+const orbit = parseCsv(LANDSAT8)[0];
+const answer = (number) => LANDSAT8.replace(',39084,', `,${number},`);
+
+let folder, now, asked, reply;
+const store = () => new OrbitStore(path.join(folder, 'orbits.json'), {
+  pause: 0,
+  clock: () => now,
+  request: async (url) => {
+    const number = Number(url.split('CATNR=')[1]);
+    asked.push(number);
+    return reply(number);
+  },
+});
+const hours = (h) => { now += h * 60 * 60 * 1000; };
+const settled = async (s) => { while (s.updating) await new Promise((resolve) => setImmediate(resolve)); };
+
+beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tracker-'));
+  now = new Date(2026, 11, 23, 22, 0).getTime();
+  asked = [];
+  reply = (number) => new Response(answer(number));
+});
+
+test('look angles match Skyfield, a separate orbit calculator', () => {
+  const near = (a, b, within) => assert.ok(Math.abs(a - b) < within, `${a} should be ${b}`);
+  const florida = lookAngles(orbit, EXAMPLE.my_location, Date.parse('2026-12-24T16:20:00Z'));
+  near(florida.elevation, 42.954, 0.01);
+  near(florida.azimuth, 284.787, 0.01);
+  near(florida.range, 982.22, 0.2);
+  const svalbard = lookAngles(orbit, EXAMPLE.stations[2], Date.parse('2026-12-24T09:00:00Z'));
+  near(svalbard.elevation, -54.858, 0.01);
+});
+
+test('the next pass matches Skyfield, and overhead turns on and off with it', () => {
+  const settings = { ...EXAMPLE, groups: [], satellites: [{ name: 'LANDSAT 8', catalog_number: 39084 }] };
+  const tracker = new Tracker();
+  const at = (time) => tracker.status(settings, () => orbit, Date.parse(time));
+  const { next_overhead: next } = at('2026-12-24T03:00:00Z');
+  assert.ok(Math.abs(Date.parse(next.starts_at) - Date.parse('2026-12-24T16:18:12Z')) <= 2000, next.starts_at);
+  assert.ok(Math.abs(Date.parse(next.ends_at) - Date.parse('2026-12-24T16:21:45Z')) <= 2000, next.ends_at);
+  assert.equal(at('2026-12-24T16:18:08Z').overhead, false);
+  assert.equal(at('2026-12-24T16:18:16Z').overhead, true);
+  assert.equal(at('2026-12-24T16:21:49Z').overhead, false);
+});
+
+test('downloads once a day, and a new satellite right away', async () => {
+  const s = store();
+  await s.updateDue([1], '03:00');
+  hours(4); // 2 AM
+  await s.updateDue([1, 2], '03:00');
+  assert.deepEqual(asked, [1, 2]);
+  hours(2.5); // 4:30 AM
+  await s.updateDue([1, 2], '03:00');
+  await s.updateDue([1, 2], '03:00');
+  assert.deepEqual(asked, [1, 2, 1, 2]);
+});
+
+test('Update now is locked for 2 hours, also after a restart', async () => {
+  await store().updateDue([1], '03:00');
+  hours(1.9);
+  assert.equal(store().updateNow([1]), false);
+  assert.equal(store().unlocksAt(), now - 1.9 * 60 * 60 * 1000 + TWO_HOURS);
+  hours(0.2);
+  const s = store();
+  assert.equal(s.updateNow([1]), true);
+  await settled(s);
+  assert.deepEqual(asked, [1, 1]);
+});
+
+test('an error stops every download until Update now, and keeps the saved orbits', async () => {
+  await store().updateDue([1, 2], '03:00');
+  hours(24);
+  reply = () => new Response('busy', { status: 503 });
+  await store().updateDue([1, 2], '03:00');
+  hours(24);
+  const s = store();
+  await s.updateDue([1, 2], '03:00');
+  assert.deepEqual(asked, [1, 2, 1]);
+  assert.ok(s.state.stopped);
+  assert.ok(s.orbit(1));
+  reply = (number) => new Response(answer(number));
+  s.updateNow([1, 2]);
+  await settled(s);
+  assert.equal(s.state.stopped, null);
+  assert.deepEqual(asked, [1, 2, 1, 1, 2]);
+});
+
+test('an unknown number is asked for once, and the others carry on', async () => {
+  reply = (number) => (number === 1 ? new Response('No GP data found', { status: 404 }) : new Response(answer(number)));
+  const s = store();
+  await s.updateDue([1, 2], '03:00');
+  hours(48);
+  assert.deepEqual(s.due([1, 2], '03:00'), [2]);
+  assert.equal(s.orbit(1), null);
+});
+
+test('without internet it waits 2 hours, but Update now still works', async () => {
+  reply = () => { throw new Error('offline'); };
+  const s = store();
+  await s.updateDue([1, 2], '03:00');
+  await s.updateDue([1, 2], '03:00');
+  assert.deepEqual(asked, [1]);
+  reply = (number) => new Response(answer(number));
+  assert.equal(s.updateNow([1, 2]), true);
+  await settled(s);
+  assert.ok(s.orbit(1) && s.orbit(2));
+});
+
+test('a satellite uses its own angle, then its group\'s, then the default', () => {
+  const settings = checkSettings({
+    ...EXAMPLE,
+    groups: [{ name: 'G', overhead_deg: 50, stations: ['Wallops'] }],
+    satellites: [],
+  });
+  assert.equal(rulesFor({}, settings).overhead_deg, 30);
+  assert.equal(rulesFor({ group: 'G' }, settings).overhead_deg, 50);
+  assert.equal(rulesFor({ group: 'G', overhead_deg: 0 }, settings).overhead_deg, 0);
+  assert.deepEqual(rulesFor({ group: 'G' }, settings).stations.map((st) => st.name), ['Wallops']);
+});
+
+test('a broken settings file is reported and the last good one is used', () => {
+  const edit = (text) => fs.writeFileSync(path.join(folder, 'settings.json'), text);
+  const s = new Settings(folder);
+  edit(JSON.stringify({ ...EXAMPLE, overhead_deg: 41 }));
+  assert.equal(s.reload(), true);
+  edit(JSON.stringify({ ...EXAMPLE, overhead_deg: 95 }));
+  s.reload();
+  assert.match(s.problem, /overhead_deg should be a number from 0 to 90/);
+  assert.equal(s.current.overhead_deg, 41);
+  edit('{ "overhead_deg": ');
+  assert.equal(new Settings(folder).current.overhead_deg, 41);
+  assert.match(new Settings(folder).problem, /valid JSON/);
+});

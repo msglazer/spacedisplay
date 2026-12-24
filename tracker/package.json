@@ -1,0 +1,20 @@
+{
+  "name": "satellite-tracker",
+  "productName": "Satellite Tracker",
+  "version": "0.1.0",
+  "description": "Shows which of your satellites are overhead or in a comm pass",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "satellite.js": "7.2.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}
