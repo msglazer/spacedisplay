@@ -33,6 +33,17 @@ LEDs, each switched by a FET:
 - The pins float from reset until setup(), so each FET's gate needs a resistor that keeps the LED off
   (not confirmed fitted).
 
+Status LEDs, one on each processor board: a 0.1 s blink every second while the program runs.
+
+| Board | Pin | MicroMod pad | Since |
+|---|---|---|---|
+| Teensy | 13 (`LED_BUILTIN`) | 57 | 0.6.0 |
+| ESP32 | GPIO2 (`LED_BUILTIN`) | none | 0.7.0 |
+
+- Teensy pin 13 is also SCK on pad 57, so leave that pad unconnected on the PCB (not checked: no PCB files here).
+- They pause while a board starts (Teensy 2.5 s, ESP32 up to about 20 s while it joins Wi-Fi) and while the ESP32
+  receives an update.
+
 Displays: 16 × TPIC6B595 daisy-chained, bit-banged (no hardware SPI).
 - SER_IN = pin 6, SRCK = pin 9, RCK = pin 33. SRCLR assumed tied high.
 - Brightness (0.4.0): all G pins (active low) tied together, driven by pin 12 (QuadTimer1_1)

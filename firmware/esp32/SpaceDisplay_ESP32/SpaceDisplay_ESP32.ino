@@ -24,6 +24,13 @@
     Protocol: see the header of SpaceDisplayCode.ino.
 
   ---------------------------------------------------------------------------
+  Status LED
+    The LED on the ESP32 board (LED_BUILTIN, GPIO2) gives a short
+    blink every second while loop() runs, with or without Wi-Fi. It pauses
+    while the ESP32 joins Wi-Fi at power-up (up to about 20 s) and while it
+    receives an update, and stops if the program hangs.
+
+  ---------------------------------------------------------------------------
   Wi-Fi setup
     On boot the ESP32 tries the saved network. If there is none, or it
     can't connect, it opens a setup hotspot named PORTAL_AP_NAME. Join it
@@ -99,7 +106,7 @@
     SpaceDisplayCode.ino). The Teensy installs it and restarts; the update
     counts as done only when the Teensy reports the same image size and
     CRC-32. While an update runs, count commands answer 503 and the
-    heartbeat stops. Needs a partition scheme with an FFat partition.
+    regular GET stops. Needs a partition scheme with an FFat partition.
 */
 
 #include <WiFi.h>
@@ -135,6 +142,9 @@ const uint32_t TEENSY_BAUD   = 115200;
 const unsigned long TEENSY_REPLY_TIMEOUT_MS = 300;    // wait for a reply to a command
 const unsigned long TEENSY_POLL_MS          = 3000;   // send GET this often as a heartbeat
 const unsigned long TEENSY_OFFLINE_MS       = 8000;   // no line for this long = offline
+
+const unsigned long HEARTBEAT_MS    = 1000;           // LED_BUILTIN blinks this often
+const unsigned long HEARTBEAT_ON_MS = 100;            // and stays on this long
 
 const uint8_t       WIFI_RESET_PIN  = 0;              // BOOT button
 const unsigned long WIFI_RESET_HOLD = 5000;
@@ -1012,6 +1022,7 @@ void setup() {
   Serial.printf("\n%s %s starting\n", FIRMWARE_NAME, FIRMWARE_VERSION);
 
   pinMode(WIFI_RESET_PIN, INPUT_PULLUP);
+  pinMode(LED_BUILTIN, OUTPUT);
 
   TEENSY.begin(TEENSY_BAUD, SERIAL_8N1, TEENSY_RX_PIN, TEENSY_TX_PIN);
   TEENSY.print("GET\n");     // in case the Teensy is already running
@@ -1042,6 +1053,8 @@ void setup() {
 }
 
 void loop() {
+  digitalWrite(LED_BUILTIN, millis() % HEARTBEAT_MS < HEARTBEAT_ON_MS);
+
   if (!networkServicesStarted) {
     // Setup portal is open; process() returns true once new credentials work.
     if (wm.process() || WiFi.status() == WL_CONNECTED) {

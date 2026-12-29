@@ -47,6 +47,7 @@ from the project notes, so paths and commands are as they were at the time.
   pin 4 (Teensy 0.6.0, ESP32 0.7.0). Checked on a PC only. To do: install both versions, check that both LEDs are off
   after power-up, press **Test overhead** and **Test comm pass** in the tracker's settings, then quit the tracker
   during a test and check that the LED goes off within 30 s.
+- Not yet on the boards: the status LED on each processor board blinks once a second (Teensy 0.6.0, ESP32 0.7.0).
 - Not yet on the boards: the setup hotspot asks for `PORTAL_PASSWORD` (ESP32 0.6.2). To do: type `wifireset` on
   the USB console and check that the hotspot asks for it.
 - **Network (2026-12-17):** `spacedisplay.local` stopped working because the Wi-Fi access point no longer

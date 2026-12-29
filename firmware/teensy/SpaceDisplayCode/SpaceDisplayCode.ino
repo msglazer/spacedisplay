@@ -35,6 +35,11 @@
     for an LED it goes off, so it can't stay on when the PC, the Wi-Fi or the
     ESP32 stops.
 
+  Status LED
+    The LED on the Teensy board (LED_BUILTIN, pin 13) gives a short
+    blink every second while loop() runs. It pauses during the startup count
+    and stops if the program hangs.
+
   Startup
     All digits count 0000 -> 1111 -> ... -> 9999, then show the stored counts.
 
@@ -175,6 +180,11 @@ const uint8_t PIN_COMM_LED     = 4;  //micromod pin 10
 
 const bool          LED_HIGH_IS_ON = true;    // false if the FETs need a low level (assumed)
 const unsigned long LED_TIMEOUT_MS = 30000;   // off after this long without a message
+
+// ---------------- Configuration: status LED ----------------
+
+const unsigned long HEARTBEAT_MS    = 1000;   // LED_BUILTIN blinks this often
+const unsigned long HEARTBEAT_ON_MS = 100;    // and stays on this long
 
 // Half-period for the bit-banged clock. The TPIC6B595 is slow compared to
 // the Teensy; 200 ns per half cycle (~2.5 MHz) leaves plenty of margin.
@@ -898,6 +908,7 @@ void pollEspLink() {
 void setup() {
   displayInit();   // first, so the displays don't show garbage
   ledInit();
+  pinMode(LED_BUILTIN, OUTPUT);
 
   Serial.begin(115200);
 
@@ -939,6 +950,7 @@ void setup() {
 
 void loop() {
   unsigned long now = millis();
+  digitalWriteFast(LED_BUILTIN, now % HEARTBEAT_MS < HEARTBEAT_ON_MS);
 
   for (uint8_t i = 0; i < NUM_BUTTONS; i++) {
     bool reading = readPressed(buttonPins[i]);

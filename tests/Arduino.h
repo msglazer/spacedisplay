@@ -13,6 +13,7 @@
 #define OUTPUT 1
 #define INPUT_PULLUP 2
 #define FASTRUN
+#define LED_BUILTIN 13
 #define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 inline uint32_t clockMs = 0;          // simulated time

@@ -129,6 +129,18 @@ void testLed() {
   check("each LED has its own 30 s", pinLevel[PIN_OVERHEAD_LED] && !pinLevel[PIN_COMM_LED] ? "yes" : "no", "yes");
 }
 
+void testHeartbeat() {
+  factoryFresh();
+  run(1);                               // may start in the middle of a blink
+  int blinks = 0;
+  for (int i = 0; i < 1000; i++) {      // 10 s
+    bool was = pinLevel[LED_BUILTIN];
+    run(10);
+    blinks += pinLevel[LED_BUILTIN] && !was;
+  }
+  check("status LED blinks once a second", std::to_string(blinks), "10");
+}
+
 int main() {
   testButtons();
   testLimits();
@@ -137,6 +149,7 @@ int main() {
   testSaving();
   testCommands();
   testLed();
+  testHeartbeat();
   puts(failures ? "Some checks failed" : "All checks passed");
   return failures != 0;
 }
