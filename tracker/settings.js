@@ -18,6 +18,7 @@ const ADDED = {
   dim_until: '07:00',
   night_brightness: 40, // percent
   led_signal: false, // light the display board's overhead LED
+  comm_led_signal: false, // and its comm pass LED
   board_address: '192.168.1.21',
   cesium_token: '', // for sharper pictures of the Earth. Empty: only the built-in ones
 };
@@ -96,7 +97,7 @@ export function checkSettings(s) {
   number(s.overhead_km, 'overhead_km', 10, 8000);
   number(s.comm_deg, 'comm_deg', 0, 90);
   for (const key of ['daily_update', 'dim_from', 'dim_until']) time(s[key], key);
-  for (const key of ['start_with_windows', 'full_screen', 'wall_mode', 'led_signal']) yesNo(s[key], key);
+  for (const key of ['start_with_windows', 'full_screen', 'wall_mode', 'led_signal', 'comm_led_signal']) yesNo(s[key], key);
   number(s.night_brightness, 'night_brightness', 5, 100);
   number(s.port, 'port', 1024, 65535);
   if (!Number.isInteger(s.port)) fail('port should be a whole number');

@@ -50,6 +50,7 @@ function toSettings(d) {
     dim_until: d.dim_until,
     night_brightness: d.night_brightness,
     led_signal: d.led_signal,
+    comm_led_signal: d.comm_led_signal,
     board_address: d.board_address,
     cesium_token: d.cesium_token,
     my_location: place(d.my_location),
@@ -202,10 +203,10 @@ function commField(item) {
 
 function ledField(item) {
   const select = h('select', { onchange: () => { item.led = { yes: true, no: false }[select.value]; changed(); } });
-  return field('Lights the LED', select, {
+  return field('Lights the LEDs', select, {
     value: () => ({ true: 'yes', false: 'no' })[item.led] ?? '',
     sync: () => fill(select, [['', item.group?.led === undefined ? 'Default (yes)' : `Same as group (${item.group.led ? 'yes' : 'no'})`], ['yes', 'Yes'], ['no', 'No']]),
-    note: () => (draft.led_signal ? 'While it is overhead' : 'While it is overhead, once the LED is turned on below'),
+    note: () => (draft.led_signal || draft.comm_led_signal ? '' : 'Once an LED is turned on below'),
   });
 }
 
@@ -498,6 +499,7 @@ function show(loaded) {
   const address = h('input', { type: 'text', required: true, pattern: '[\\w.\\-]+(:\\d{1,5})?', title: 'An address such as 192.168.1.21 or spacedisplay.local', spellcheck: false, oninput: () => { draft.board_address = trimmed(address); changed(); } });
   $('boardFields').replaceChildren(
     yesNoField('Overhead LED', 'led_signal', 'Lights while a satellite is overhead'),
+    yesNoField('Comm pass LED', 'comm_led_signal', 'Lights while a satellite is in a comm pass'),
     field('Board address', address, { value: () => draft.board_address, note: () => 'The same one as on the control page' }));
   const token = h('input', { type: 'password', pattern: '[\\w.\\-]+', title: 'A token has letters, digits, dots, dashes and underscores', autocomplete: 'off', spellcheck: false, oninput: () => { draft.cesium_token = trimmed(token); changed(); } });
   $('earthFields').replaceChildren(field('Cesium token', token, { value: () => draft.cesium_token, note: () => 'Leave it empty to use only the built-in picture' }));

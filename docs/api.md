@@ -16,6 +16,7 @@ This is the board's API. The Satellite Tracker has its own, on the PC it runs on
   - `POST /api/overhead {value}` (0.6.0): 1 or 0 turns the overhead LED on or off. The Teensy turns it off
     after 30 s without this request, so the Satellite Tracker repeats it every 10 s. `overhead_led` in status
     is `true`, `false`, or null if it hasn't been set since the Teensy started
+  - `POST /api/comm {value}` (0.7.0, Teensy 0.6.0): the same for the comm pass LED, `comm_led` in status
   - 400 bad input, 503 Teensy offline / not answering.
 - USB console: `status`, `wifireset`, `> <raw teensy command>`.
 - Heartbeat `GET` every 3 s; Teensy considered offline after 8 s of silence.

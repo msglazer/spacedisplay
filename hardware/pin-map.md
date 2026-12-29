@@ -21,10 +21,17 @@ Buttons (active low, external pull-ups + INPUT_PULLUP, 20 ms debounce):
 - Counts persist in EEPROM (magic `SPD1`), saved 1 s after the last change.
 - All count changes go through `setCount()` (clamp, display, save, notify ESP32).
 
-Overhead LED (0.5.0): one Teensy pin drives the FET on the overhead LED board. **The pin isn't known yet:**
-set `PIN_LED` in the sketch, and `LED_HIGH_IS_ON` to `false` if the FET needs a low level. Until then no pin is
-driven. The pin floats from reset until setup(), so the FET's gate needs a resistor that keeps the LED off
-(not confirmed fitted).
+LEDs, each switched by a FET:
+
+| LED | Teensy pin | MicroMod pad | Since |
+|---|---|---|---|
+| Overhead | 27 | 8 | 0.5.0, pin set in 0.6.0 |
+| Comm pass | 4 | 10 | 0.6.0 |
+
+- `LED_HIGH_IS_ON` = a high level turns them on (assumed). Set it to `false` in the sketch if they are lit
+  when they should be off.
+- The pins float from reset until setup(), so each FET's gate needs a resistor that keeps the LED off
+  (not confirmed fitted).
 
 Displays: 16 × TPIC6B595 daisy-chained, bit-banged (no hardware SPI).
 - SER_IN = pin 6, SRCK = pin 9, RCK = pin 33. SRCLR assumed tied high.

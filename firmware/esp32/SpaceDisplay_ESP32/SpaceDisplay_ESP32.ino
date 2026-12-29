@@ -69,6 +69,7 @@
                               needs Teensy 0.5.0, which turns the LED off after 30 s without
                               this request, so repeat it. "overhead_led" in /api/status is null
                               until the first one since the Teensy started
+    POST /api/comm            the same for the comm pass LED ("comm_led"); needs Teensy 0.6.0
 
     POST bodies can also be sent as query/form fields: /api/counts/set?group=1&value=42
     Success: 200 {"ok":true,"counts":[...]}
@@ -121,7 +122,7 @@ static_assert(sizeof(PORTAL_PASSWORD) - 1 >= 8 && sizeof(PORTAL_PASSWORD) - 1 <=
 // ---------------- Configuration ----------------
 
 const char* FIRMWARE_NAME    = "SpaceDisplay_ESP32";
-const char* FIRMWARE_VERSION = "0.6.2";
+const char* FIRMWARE_VERSION = "0.7.0";
 
 const char* HOSTNAME         = "spacedisplay";        // -> spacedisplay.local
 const char* PORTAL_AP_NAME   = "SpaceDisplay-Setup";
@@ -172,13 +173,21 @@ bool          everHeardTeensy    = false;
 // Reply tracking: each is bumped when that kind of line arrives
 uint32_t countsSeq = 0;
 uint32_t brightSeq = 0;
-uint32_t ledSeq    = 0;
 uint32_t errSeq    = 0;
 uint32_t pongSeq   = 0;
 String   lastErr;
 
 int brightness = -1;                  // percent, -1 = not reported (Teensy older than 0.4.0)
-int overheadLed = -1;                 // 0/1, -1 = not reported since the Teensy started
+
+struct StatusLed {
+  const char* command;                // sets it on the Teensy, which answers with the same
+  const char* field;                  // name in the JSON answers
+  const char* needs;                  // first Teensy version that has it
+  int         on;                     // 0/1, -1 = not reported since the Teensy started
+  uint32_t    seq;                    // bumped with each report
+};
+StatusLed overheadLed = { "LED",     "overhead_led", "0.5.0", -1, 0 };
+StatusLed commLed     = { "COMMLED", "comm_led",     "0.6.0", -1, 0 };
 
 // UART line buffers
 String teensyLine;
@@ -244,6 +253,12 @@ bool teensyOnline() {
   return everHeardTeensy && (millis() - lastTeensyLineMs) < TEENSY_OFFLINE_MS;
 }
 
+void readLed(StatusLed& led, const String& line) {
+  if (!line.endsWith(" 0") && !line.endsWith(" 1")) return;
+  led.on = line.endsWith(" 1");
+  led.seq++;
+}
+
 void handleTeensyLine(const String& line) {
   lastTeensyLineMs = millis();
   everHeardTeensy  = true;
@@ -281,9 +296,10 @@ void handleTeensyLine(const String& line) {
       brightness = b;
       brightSeq++;
     }
-  } else if (line == "LED 0" || line == "LED 1") {
-    overheadLed = line == "LED 1";
-    ledSeq++;
+  } else if (line.startsWith("LED ")) {
+    readLed(overheadLed, line);
+  } else if (line.startsWith("COMMLED ")) {
+    readLed(commLed, line);
   } else if (line.startsWith("UPTIME ")) {
     unsigned long s;
     if (sscanf(line.c_str(), "UPTIME %lu", &s) == 1) {
@@ -298,7 +314,8 @@ void handleTeensyLine(const String& line) {
     teensyReadySeq++;
     haveTeensyUptime = false;            // the old values are from before the restart
     brightness       = -1;
-    overheadLed      = -1;
+    overheadLed.on   = -1;
+    commLed.on       = -1;
     teensyVersion    = "";
     TEENSY.print("GET\n");
     TEENSY.print("VERSION\n");
@@ -330,7 +347,7 @@ void pollTeensy() {
 // PING follows the command: the Teensy answers in order, and once PONG arrives
 // the command's own reply has been handled too.
 // Returns true on the expected reply; false with errOut set on ERR or timeout.
-// replySeq: the counter of the expected reply (countsSeq, brightSeq or ledSeq).
+// replySeq: the counter of the expected reply (countsSeq, brightSeq or an LED's seq).
 bool teensyCommand(const String& cmd, const uint32_t& replySeq, String& errOut) {
   uint32_t seqBefore = replySeq, errBefore = errSeq, pongBefore = pongSeq;
   Serial.print("ESP32 -> Teensy: ");
@@ -428,7 +445,7 @@ void handleBrightness() {
   sendJson(200, doc);
 }
 
-void handleOverhead() {
+void handleLed(StatusLed& led) {
   JsonDocument body;
   bool haveBody;
   if (!beginCommand(body, haveBody)) return;
@@ -439,14 +456,14 @@ void handleOverhead() {
     return;
   }
   String err;
-  if (!teensyCommand("LED " + String(value), ledSeq, err)) {
-    if (err == "unknown command") err = "needs Teensy software 0.5.0 or newer";
+  if (!teensyCommand(String(led.command) + " " + String(value), led.seq, err)) {
+    if (err == "unknown command") err = String("needs Teensy software ") + led.needs + " or newer";
     sendError(err == "teensy not responding" ? 503 : 400, err);
     return;
   }
   JsonDocument doc;
-  doc["ok"]           = true;
-  doc["overhead_led"] = overheadLed == 1;
+  doc["ok"]      = true;
+  doc[led.field] = led.on == 1;
   sendJson(200, doc);
 }
 
@@ -781,6 +798,7 @@ void handleRoot() {
   ep.add("POST /api/counts/reset  {group}");
   ep.add("POST /api/brightness    {value}");
   ep.add("POST /api/overhead      {value}");
+  ep.add("POST /api/comm          {value}");
   ep.add("POST /api/teensy/update  multipart .hex (auth)");
   ep.add("GET  /api/teensy/update");
   ep.add("POST /api/teensy/update/abort  (auth)");
@@ -822,8 +840,10 @@ void handleStatus() {
 
   if (brightness >= 0) doc["brightness"] = brightness;
   else                 doc["brightness"] = nullptr;
-  if (overheadLed >= 0) doc["overhead_led"] = overheadLed == 1;
-  else                  doc["overhead_led"] = nullptr;
+  for (const StatusLed* led : { &overheadLed, &commLed }) {
+    if (led->on >= 0) doc[led->field] = led->on == 1;
+    else              doc[led->field] = nullptr;
+  }
   if (haveCounts) addCounts(doc);
   else            doc["counts"] = nullptr;
   sendJson(200, doc);
@@ -871,7 +891,8 @@ void startNetworkServices() {
   server.on("/api/counts/dec",    HTTP_POST, []() { handleCountCommand("DEC",   false); });
   server.on("/api/counts/reset",  HTTP_POST, []() { handleCountCommand("RESET", false); });
   server.on("/api/brightness",    HTTP_POST, handleBrightness);
-  server.on("/api/overhead",      HTTP_POST, handleOverhead);
+  server.on("/api/overhead",      HTTP_POST, []() { handleLed(overheadLed); });
+  server.on("/api/comm",          HTTP_POST, []() { handleLed(commLed); });
   server.on("/api/teensy/update", HTTP_POST, handleFwUploadDone, handleFwUpload);
   server.on("/api/teensy/update", HTTP_GET,  handleFwStatus);
   server.on("/api/teensy/update/abort", HTTP_POST, handleFwAbort);

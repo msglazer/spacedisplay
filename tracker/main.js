@@ -2,7 +2,7 @@
 //
 //   settings.js   the settings file        orbits.js   overhead, comm pass, next pass
 //   celestrak.js  orbit downloads          server.js   status for other devices
-//   rules.js      which settings apply     led.js      the display board's overhead LED
+//   rules.js      which settings apply     led.js      the display board's LEDs
 //   window/       what you see: globe, panel, settings page
 //
 // The window works out positions itself, with the same orbits.js, so that it can move smoothly and
@@ -21,7 +21,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OrbitStore } from './celestrak.js';
-import { Led } from './led.js';
+import { COMM, Led, OVERHEAD } from './led.js';
 import { averageAltitude, isGeostationary, Tracker } from './orbits.js';
 import { lookFor, MODELS } from './rules.js';
 import { StatusServer } from './server.js';
@@ -29,7 +29,7 @@ import { Settings } from './settings.js';
 
 const TEST_LENGTH = 30 * 1000;
 const AUTOSTART = '--autostart';
-const led = new Led();
+const overheadLed = new Led(OVERHEAD), commLed = new Led(COMM);
 const file = (name) => path.join(import.meta.dirname, name);
 const TYPES = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
@@ -130,7 +130,7 @@ function tick() {
     orbits.saveProblem,
     ...Object.values(badModels),
     server.problem,
-    led.problem,
+    ...new Set([overheadLed.problem, commLed.problem]), // the same if the board doesn't answer
   ].filter(Boolean);
 
   // What is wrong with the settings can quote the file, which holds my location and the Cesium token. So
@@ -141,7 +141,9 @@ function tick() {
     orbits_downloaded_at: lastDownload && new Date(lastDownload).toISOString(),
     problems: forOthers,
   };
-  led.update(s.led_signal ? s.board_address : null, status.led);
+  overheadLed.update(s.led_signal ? s.board_address : null, status.led);
+  commLed.update(s.comm_led_signal ? s.board_address : null, status.comm_led);
+  const ledResults = [overheadLed.result, commLed.result].filter(Boolean);
   useWindowSettings(s);
   if (window) { // also when it's hidden, because it tries the Cesium token
     const config = { settings: s, orbits: Object.fromEntries(numbers.map((n) => [n, orbits.orbit(n)])), badModels: Object.keys(badModels) };
@@ -157,7 +159,7 @@ function tick() {
     update_unlocks_at: orbits.unlocksAt(),
     not_found: numbers.filter((n) => orbits.entry(n).result === 'not_found'),
     test_kind: test.kind,
-    led_result: led.result,
+    led_result: { ok: ledResults.every((r) => r.ok), text: [...new Set(ledResults.map((r) => r.text))].join(' ') },
     ion_result: ionResult,
     addresses: server.problem ? [] : server.addresses(),
   };

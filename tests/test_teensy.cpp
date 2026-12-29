@@ -112,15 +112,21 @@ void testLed() {
   run(29000);
   ask("LED 1");                       // the app repeats it
   run(29000);
-  check("LED stays on while the messages come", pinLevel[PIN_LED] ? "on" : "off", "on");
+  check("LED stays on while the messages come", pinLevel[PIN_OVERHEAD_LED] ? "on" : "off", "on");
   Serial1.out.clear();
   run(1100);
-  check("LED goes off after 30 s of silence", pinLevel[PIN_LED] ? "on" : "off", "off");
+  check("LED goes off after 30 s of silence", pinLevel[PIN_OVERHEAD_LED] ? "on" : "off", "off");
   check("and the ESP32 is told once", Serial1.out, "LED 0\n");
   ask("LED 1");
   check("LED off", ask("LED 0"), "LED 0\n");
-  check("LED pin is off", pinLevel[PIN_LED] ? "on" : "off", "off");
+  check("LED pin is off", pinLevel[PIN_OVERHEAD_LED] ? "on" : "off", "off");
   check("bad LED value", ask("LED 2"), "ERR LED must be 0 or 1\n");
+  check("comm pass LED on", ask("COMMLED 1"), "COMMLED 1\n");
+  check("it has its own pin", pinLevel[PIN_COMM_LED] && !pinLevel[PIN_OVERHEAD_LED] ? "yes" : "no", "yes");
+  run(29000);
+  ask("LED 1");                       // the other LED's messages don't count
+  run(1100);
+  check("each LED has its own 30 s", pinLevel[PIN_OVERHEAD_LED] && !pinLevel[PIN_COMM_LED] ? "yes" : "no", "yes");
 }
 
 int main() {

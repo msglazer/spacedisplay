@@ -16,7 +16,7 @@ export function rulesFor(sat, settings) {
     overhead_km: pick('overhead_km', settings.overhead_km),
     comm_deg: pick('comm_deg', settings.comm_deg),
     comm_passes: pick('comm_passes', null), // null: only if it isn't geostationary
-    led: pick('led', true), // whether it lights the display board's LED when it is overhead
+    led: pick('led', true), // whether it lights the display board's LEDs
     stations: names ? settings.stations.filter((st) => names.includes(st.name)) : settings.stations,
   };
 }

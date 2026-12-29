@@ -1,14 +1,18 @@
-// Tells the display board when to light its overhead LED: POST /api/overhead on the ESP32, which
-// passes it on to the Teensy (docs/api.md).
+// Tells the display board when to light its overhead LED or its comm pass LED: POST /api/overhead or
+// /api/comm on the ESP32, which passes it on to the Teensy (docs/api.md). One Led for each.
 //
-// Each message is repeated every 10 seconds. The Teensy turns the LED off after 30 seconds without
+// Each message is repeated every 10 seconds. The Teensy turns an LED off after 30 seconds without
 // one, so the LED can't stay on when this app, the PC or the Wi-Fi stops.
 
 const REPEAT = 10 * 1000;
 const TIMEOUT = 5 * 1000;
 
+export const OVERHEAD = { name: 'overhead LED', path: '/api/overhead', needs: '0.6.0' }; // needs: ESP32 version
+export const COMM = { name: 'comm pass LED', path: '/api/comm', needs: '0.7.0' };
+
 export class Led {
-  constructor(request = fetch) {
+  constructor(which, request = fetch) {
+    this.which = which;
     this.request = request;
     this.sent = null;    // the last message: { address, on, at }
     this.sending = false;
@@ -35,23 +39,24 @@ export class Led {
     this.sent = { address, on, at: now };
     const wrong = await this.post(address, on);
     this.failures = wrong ? this.failures + 1 : 0;
-    this.result = { ok: !wrong, text: wrong ?? `The LED is ${on ? 'on' : 'off'}.` };
+    this.result = { ok: !wrong, text: wrong ?? `The ${this.which.name} is ${on ? 'on' : 'off'}.` };
     this.problem = this.failures > 1 ? `${wrong} Trying again every 10 seconds.` : null; // one lost message doesn't matter
     this.sending = false;
   }
 
   /** Returns what went wrong, or null. */
   async post(address, on) {
+    const { name, path, needs } = this.which;
     let response, answer;
     try {
-      response = await this.request(`http://${address}/api/overhead?value=${on ? 1 : 0}`, { method: 'POST', signal: AbortSignal.timeout(TIMEOUT) });
+      response = await this.request(`http://${address}${path}?value=${on ? 1 : 0}`, { method: 'POST', signal: AbortSignal.timeout(TIMEOUT) });
       answer = await response.text();
     } catch {
       return `The display board doesn't answer at ${address}.`;
     }
     try { answer = JSON.parse(answer); } catch { answer = null; }
     if (answer?.ok === true) return null;
-    if (response.status === 404) return `The display board at ${address} needs ESP32 software 0.6.0 or newer for the LED.`;
-    return `The display board at ${address} can't set the LED: ${answer?.error ?? `unexpected answer (${response.status})`}.`;
+    if (response.status === 404) return `The display board at ${address} needs ESP32 software ${needs} or newer for the ${name}.`;
+    return `The display board at ${address} can't set the ${name}: ${answer?.error ?? `unexpected answer (${response.status})`}.`;
   }
 }

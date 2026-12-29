@@ -43,9 +43,10 @@ from the project notes, so paths and commands are as they were at the time.
 - Not yet on the boards (Teensy 0.5.1, ESP32 0.6.1; checked on a PC only): the Teensy no longer waits up to 3 s for a
   USB serial monitor at power-up, the ESP32 asks for the brightness again if the answer was missed, and an
   update whose last reply is lost is no longer reported as failed when the Teensy restarts quickly.
-- Not yet on the boards: the overhead LED (Teensy 0.5.0, ESP32 0.6.0). Checked on a PC only. To do: set `PIN_LED`
-  (`hardware/pin-map.md`), install both versions, press **Test overhead** in the tracker's settings, then quit
-  the tracker during a test and check that the LED goes off within 30 s.
+- Not yet on the boards: the overhead LED on pin 27 (Teensy 0.6.0, ESP32 0.6.0 or newer) and the comm pass LED on
+  pin 4 (Teensy 0.6.0, ESP32 0.7.0). Checked on a PC only. To do: install both versions, check that both LEDs are off
+  after power-up, press **Test overhead** and **Test comm pass** in the tracker's settings, then quit the tracker
+  during a test and check that the LED goes off within 30 s.
 - Not yet on the boards: the setup hotspot asks for `PORTAL_PASSWORD` (ESP32 0.6.2). To do: type `wifireset` on
   the USB console and check that the hotspot asks for it.
 - **Network (2026-12-17):** `spacedisplay.local` stopped working because the Wi-Fi access point no longer
