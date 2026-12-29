@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { OrbitStore, parseCsv, TWO_HOURS } from '../celestrak.js';
-import { Led } from '../led.js';
+import { Led, OVERHEAD } from '../led.js';
 import { groundCircle, lookAngles, passCircle, pathAround, positionAt, readOrbit, Tracker } from '../orbits.js';
 import { isNight, lookFor, rulesFor } from '../rules.js';
 import { StatusServer } from '../server.js';
@@ -247,7 +247,7 @@ test('a settings file from an older version still works', () => {
 test('the LED message goes out on a change and every 10 seconds, and a silent board is reported', async () => {
   const sent = [];
   let board = async () => Response.json({ ok: true });
-  const led = new Led((url) => { sent.push(url); return board(); });
+  const led = new Led(OVERHEAD, (url) => { sent.push(url); return board(); });
   const at = async (seconds, on, address = 'board') => { led.update(address, on, seconds * 1000); while (led.sending) await new Promise((resolve) => setImmediate(resolve)); };
   for (let s = 0; s < 25; s++) await at(s, s >= 5);
   assert.deepEqual(sent.map((url) => url.replace('http://board/api/overhead?value=', '')), ['0', '1', '1']); // at 0, 5 and 15 s
@@ -265,13 +265,15 @@ test('the LED message goes out on a change and every 10 seconds, and a silent bo
   assert.equal(led.problem, null);
 });
 
-test('a satellite only lights the LED if it is allowed to', () => {
+test('a satellite only lights the LEDs if it is allowed to', () => {
   const start = Date.parse(new Tracker().status(PASSES, () => orbit, Date.parse('2026-12-24T03:00:00Z')).next_overhead.starts_at) + 2000;
   const at = (more, group) => new Tracker().status({ ...PASSES, groups: [{ name: 'G', led: false }], satellites: [{ ...PASSES.satellites[0], group, ...more }] }, () => orbit, start);
   assert.equal(at({}).led, true);
   assert.equal(at({}, 'G').led, false);
   assert.equal(at({}, 'G').overhead, true);
   assert.equal(at({ led: true }, 'G').led, true);
+  // It is also in a comm pass then.
+  assert.deepEqual([at({}).in_comm_pass, at({}).comm_led, at({}, 'G').comm_led], [true, true, false]);
 });
 
 test('dimming hours can run past midnight', () => {

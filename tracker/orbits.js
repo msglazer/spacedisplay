@@ -263,12 +263,14 @@ export class Tracker {
       }
       return out;
     });
+    const lights = (s, i) => rulesFor(settings.satellites[i], settings).led;
     const nextOut = (pass) => pass && { ...pass, starts_at: iso(pass.starts_at), ends_at: iso(pass.ends_at) };
     return {
       time: iso(now),
       test: test !== null,
       overhead: test === 'overhead' || satellites.some((s) => s.overhead),
-      led: test === 'overhead' || satellites.some((s, i) => s.overhead && rulesFor(settings.satellites[i], settings).led),
+      led: test === 'overhead' || satellites.some((s, i) => s.overhead && lights(s, i)),
+      comm_led: test === 'comm_pass' || satellites.some((s, i) => s.in_comm_pass && lights(s, i)),
       in_comm_pass: test === 'comm_pass' || satellites.some((s) => s.in_comm_pass),
       next_overhead: nextOut(next.overhead),
       next_comm_pass: nextOut(next.comm),
